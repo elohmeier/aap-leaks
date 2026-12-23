@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -89,9 +90,12 @@ type Finding struct {
 	Fingerprints  []string `json:"secret_fingerprints,omitempty"`
 }
 
+var arrayIndexRe = regexp.MustCompile(`\[\d+\]`)
+
 // ComputeDedupKey builds a deterministic task-level deduplication key so recurring
-// scheduled jobs collapse into one prioritized finding.
+// scheduled jobs and repeated loop iterations collapse into one prioritized finding.
 func (f *Finding) ComputeDedupKey() string {
+	normJSONPath := arrayIndexRe.ReplaceAllString(f.JSONPath, "[*]")
 	parts := []string{
 		f.Controller,
 		f.Organization,
@@ -101,7 +105,7 @@ func (f *Finding) ComputeDedupKey() string {
 		f.TaskPath,
 		f.TaskAction,
 		f.Surface,
-		f.JSONPath,
+		normJSONPath,
 		f.File,
 		strconv.Itoa(f.Line),
 		f.RuleID,

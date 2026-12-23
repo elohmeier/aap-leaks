@@ -68,6 +68,18 @@ func TestAnalyzer_PlaybookRulesAndTaintPropagation(t *testing.T) {
         repo: "https://oauth2:{{ custom_api_key }}@git.example.com/team/repo.git"
         dest: /tmp/repo
 
+    - name: Non-auth uri call using auth header must not taint response
+      ansible.builtin.uri:
+        url: https://api.example.com/health
+        headers:
+          Authorization: "Bearer {{ custom_api_key }}"
+      register: health_resp
+      no_log: true
+
+    - name: Print non-secret health response
+      ansible.builtin.debug:
+        var: health_resp
+
     - name: Explicitly allowed task
       my_org.vault.account_info: # aap-leaks:allow reason="metadata only"
         name: demo
@@ -96,8 +108,8 @@ func TestAnalyzer_PlaybookRulesAndTaintPropagation(t *testing.T) {
 	if res.FilesScanned != 1 {
 		t.Fatalf("expected 1 scanned file (vault skipped), got %d", res.FilesScanned)
 	}
-	if res.TasksScanned != 10 {
-		t.Fatalf("expected 10 tasks scanned, got %d", res.TasksScanned)
+	if res.TasksScanned != 12 {
+		t.Fatalf("expected 12 tasks scanned, got %d", res.TasksScanned)
 	}
 
 	seen := make(map[string]int)
@@ -108,6 +120,9 @@ func TestAnalyzer_PlaybookRulesAndTaintPropagation(t *testing.T) {
 		}
 		if f.Task == "Safe uri call inside no_log block" {
 			t.Errorf("block no_log inheritance failed; flagged %+v", f)
+		}
+		if f.Task == "Print non-secret health response" {
+			t.Errorf("non-auth uri response was over-tainted: %+v", f)
 		}
 		if f.Task == "Explicitly allowed task" {
 			t.Errorf("aap-leaks:allow failed; flagged %+v", f)

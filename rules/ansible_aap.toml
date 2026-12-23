@@ -24,6 +24,7 @@ prefilter = '''
 filter = '''
 containsAny(finding.secret, [
   "VALUE_SPECIFIED_IN_NO_LOG_PARAMETER",
+  "NOT_LOGGING_PASSWORD",
   "$ANSIBLE_VAULT;"
 ])
 || finding.secret == "$encrypted$"
@@ -73,6 +74,8 @@ filter = '''
   `^(?:/|\./|\.\./|[A-Za-z]:\\)`,
   `^https?://[^:@]+$`,
   `^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`,
+  `^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}:\d{2}.*)?$`,
+  `^\d{2}\.\d{2}\.\d{4}$`,
   `^(?:true|false|yes|no|null|none|present|absent|latest|started|stopped|enabled|disabled|always|on_create|sha256|sha512|rsa|ed25519)$`,
   `^[0-9]+$`
 ])

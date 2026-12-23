@@ -151,6 +151,8 @@ func TestDetector_JobEvents_DetectsAndRedactsSecrets(t *testing.T) {
 							"passno":          "0",
 						},
 					},
+					"password":                   "NOT_LOGGING_PASSWORD",
+					"access_key_expiration_date": "2027-01-15",
 					"related": map[string]any{
 						"credentials": "/api/controller/v2/job_templates/10/credentials/",
 					},

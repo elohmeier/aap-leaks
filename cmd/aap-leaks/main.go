@@ -354,6 +354,7 @@ func cmdJobs(ctx context.Context, args []string, stdout, stderr io.Writer) (bool
 	limit := fs.Int("limit", 100, "Maximum number of jobs to scan (0 = unlimited)")
 	perTemplate := fs.Bool("per-template", false, "Scan only the latest matching job per job template")
 	includeEvents := fs.Bool("include-events", false, "Also fetch and scan paginated job_events for each job (heavier on AAP DB)")
+	maxEventsPerJob := fs.Int("max-events-per-job", 1000, "Maximum job_events to scan per job when --include-events is set (0 = unlimited)")
 	statuses := fs.String("status", "successful,failed", "Comma-separated job statuses to include")
 	syncCreds := fs.Bool("auto-cred-vars", true, "Auto-discover secret variable names from AAP /credential_types/")
 	if err := fs.Parse(args); err != nil {
@@ -412,7 +413,13 @@ func cmdJobs(ctx context.Context, args []string, stdout, stderr io.Writer) (bool
 		if !*includeEvents {
 			continue
 		}
+		errStopJob := errors.New("max-events-per-job reached")
+		jobEvents := 0
 		err = client.StreamJobEvents(ctx, job.ID, func(ev aap.JobEvent) error {
+			if *maxEventsPerJob > 0 && jobEvents >= *maxEventsPerJob {
+				return errStopJob
+			}
+			jobEvents++
 			ev.Controller = cf.controller
 			ev.Organization = job.OrgName()
 			ev.Project = job.ProjectName()
@@ -432,7 +439,7 @@ func cmdJobs(ctx context.Context, args []string, stdout, stderr io.Writer) (bool
 			}
 			return nil
 		})
-		if err != nil {
+		if err != nil && !errors.Is(err, errStopJob) {
 			return false, err
 		}
 	}
@@ -599,6 +606,7 @@ func cmdPlaybooks(args []string, stdout, stderr io.Writer) (bool, error) {
 	fs.SetOutput(stderr)
 	cf := bindCommonFlags(fs)
 	extraModules := fs.String("secret-modules", "", "Comma-separated extra regex patterns matching secret/vault Ansible modules")
+	includeVendored := fs.Bool("include-vendored", false, "Include vendored collections/ansible_collections and integration tests")
 	if err := fs.Parse(args); err != nil {
 		return false, err
 	}
@@ -621,6 +629,7 @@ func cmdPlaybooks(args []string, stdout, stderr io.Writer) (bool, error) {
 	analyzer, err := static.New(static.Options{
 		KnownSecretVars:      vars,
 		SecretModulePatterns: modPatterns,
+		IncludeVendored:      *includeVendored,
 	})
 	if err != nil {
 		return false, err

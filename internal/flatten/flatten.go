@@ -54,7 +54,7 @@ func New(secretVars ...string) *Flattener {
 
 var (
 	secretKeyRe = regexp.MustCompile(`(?i)(?:^|[._-])(?:pass(?:w(?:or)?d)?|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|auth(?:orization)?|bearer|client[_-]?secret|cred(?:ential)?s?|vault[_-]?pass(?:word)?|session[_-]?id|jwt|cookie|set[_-]?cookie|ssh[_-]?key(?:_data)?|signing[_-]?key)(?:$|[._-])`)
-	safeKeyRe   = regexp.MustCompile(`(?i)(?:^|[._-])(?:passno|key[_-]?(?:file|path|type|bits|comment|name|id|len|length|format|algo|algorithm|fingerprint)|password[_-]?(?:file|path|hash[_-]?algo|policy|min[_-]?len|max[_-]?age|prompt)|token[_-]?(?:url|uri|endpoint|type|ttl|expiry|expires|lifetime|header|name|scope|scopes|path|file|id)|secret[_-]?(?:name|path|id|ref|key[_-]?ref|store|engine|mount|version|arn)|auth[_-]?(?:url|uri|endpoint|method|type|mode|scheme|domain|realm|enabled|required)|update_password|force_basic_auth|validate_certs|use_vault|vault_id|credentials_id|credential_type)(?:$|[._-])`)
+	safeKeyRe   = regexp.MustCompile(`(?i)(?:^|[._-])(?:passno|key[_-]?(?:file|path|type|bits|comment|name|id|len|length|format|algo|algorithm|fingerprint|expiration(?:_date)?|expiry|expires(?:_at)?)|password[_-]?(?:file|path|hash[_-]?algo|policy|min[_-]?len|max[_-]?age|prompt|expiration(?:_date)?|expiry|expires(?:_at)?|age|days|rotation)|token[_-]?(?:url|uri|endpoint|type|ttl|expiry|expires(?:_at)?|expiration(?:_date)?|lifetime|header|name|scope|scopes|path|file|id)|secret[_-]?(?:name|path|id|ref|key[_-]?ref|store|engine|mount|version|arn|expiration(?:_date)?|expiry)|auth[_-]?(?:url|uri|endpoint|method|type|mode|scheme|domain|realm|enabled|required)|update_password|force_basic_auth|validate_certs|use_vault|vault_id|credentials_id|credential_type|expiration(?:_date)?(?:_match)?|expiry|expires_at|created_at|updated_at|rotated_at|regex|pattern)(?:$|[._-])`)
 )
 
 // IsSecretKeyName reports whether a JSON/YAML field key likely holds a secret value.
@@ -269,7 +269,9 @@ func (f *Flattener) walkValue(val any, path, leafKey, surface string, base map[s
 		}
 	case string:
 		trimmed := strings.TrimSpace(v)
-		if trimmed == "" || trimmed == "$encrypted$" || strings.Contains(trimmed, "VALUE_SPECIFIED_IN_NO_LOG_PARAMETER") {
+		if trimmed == "" || trimmed == "$encrypted$" ||
+			strings.Contains(trimmed, "VALUE_SPECIFIED_IN_NO_LOG_PARAMETER") ||
+			trimmed == "NOT_LOGGING_PASSWORD" {
 			return
 		}
 		attrs := maps.Clone(base)

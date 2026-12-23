@@ -22,6 +22,9 @@ type Options struct {
 	KnownSecretVars []string
 	// SecretModulePatterns adds extra regex patterns matching custom secret/PAM/vault modules.
 	SecretModulePatterns []string
+	// IncludeVendored scans vendored collections/ansible_collections and integration tests
+	// when true (skipped by default to reduce third-party noise).
+	IncludeVendored bool
 }
 
 // Result contains static findings plus scan coverage stats.
@@ -38,6 +41,7 @@ type Analyzer struct {
 	flattener          *flatten.Flattener
 	secretModuleRegex  []*regexp.Regexp
 	allowCommentMarker string
+	includeVendored    bool
 }
 
 var (
@@ -47,6 +51,7 @@ var (
 	verbosityRefRe       = regexp.MustCompile(`(?i)\bansible_verbosity\b`)
 	secretLookupRe       = regexp.MustCompile(`(?i)lookup\s*\(\s*['"]([^'"]+)['"]`)
 	secretAuthHeaderRe   = regexp.MustCompile(`(?i)(?:^|\b)(?:authorization|private-token|x-api-key|x-auth-token|cookie)\b`)
+	authEndpointRe       = regexp.MustCompile(`(?i)/(?:auth|oauth|oauth2|login|signin|token|tokens|session|sessions|secret|secrets|credentials?)(?:/|\?|$)`)
 	defaultSecretModules = []string{
 		`(?i)(?:cyberark|conjur|hashicorp_vault|vault|aws_secret|secretsmanager|keyvault|bitwarden|onepassword|gopass|passwordstore)`,
 		`(?i)(?:^|\.)(?:password|secret|credential|token)(?:_|$)`,
@@ -86,6 +91,7 @@ func New(opts Options) (*Analyzer, error) {
 		flattener:          flatten.New(opts.KnownSecretVars...),
 		secretModuleRegex:  compiled,
 		allowCommentMarker: "aap-leaks:allow",
+		includeVendored:    opts.IncludeVendored,
 	}, nil
 }
 
@@ -122,12 +128,22 @@ func (a *Analyzer) ScanPath(root string) (*Result, error) {
 		if err != nil {
 			rel = path
 		}
+		if !a.includeVendored && isVendoredOrTestPath(rel) {
+			return nil
+		}
 		if !isLikelyAnsibleFile(rel, d.Name()) {
 			return nil
 		}
 		return a.scanFile(path, rel, res)
 	})
 	return res, err
+}
+
+func isVendoredOrTestPath(rel string) bool {
+	slash := "/" + filepath.ToSlash(rel) + "/"
+	return strings.Contains(slash, "/collections/ansible_collections/") ||
+		strings.Contains(slash, "/tests/integration/") ||
+		strings.Contains(slash, "/molecule/")
 }
 
 func isLikelyAnsibleFile(rel, name string) bool {
@@ -545,7 +561,11 @@ func (a *Analyzer) nodeHasSecretVar(n *yaml.Node, tainted map[string]struct{}) b
 func (a *Analyzer) propagateTaint(task *yaml.Node, action string, actionVal *yaml.Node, tainted map[string]struct{}) {
 	shortAct := shortAction(action)
 	if reg := stringVal(mapGet(task, "register")); reg != "" {
-		if a.isSecretModule(action) || a.flattener.IsSecretKeyName(reg) || a.nodeHasSecretVar(actionVal, tainted) {
+		// Only taint registered results when the variable name itself looks secret,
+		// the module/lookup produces secrets, or a uri call targets an auth/token endpoint.
+		sig := &taskSignals{}
+		a.walkYAMLForSecrets(actionVal, "", tainted, func(string) {}, sig)
+		if a.isSecretModule(action) || sig.hasSecretLookup || a.flattener.IsSecretKeyName(reg) || isURIAuthEndpoint(shortAct, actionVal) {
 			tainted[reg] = struct{}{}
 		}
 	}
@@ -561,6 +581,14 @@ func (a *Analyzer) propagateTaint(task *yaml.Node, action string, actionVal *yam
 	if varsNode := mapGet(task, "vars"); varsNode != nil {
 		a.seedTaintedVars(varsNode, tainted)
 	}
+}
+
+func isURIAuthEndpoint(shortAct string, actionVal *yaml.Node) bool {
+	if shortAct != "uri" || actionVal == nil || actionVal.Kind != yaml.MappingNode {
+		return false
+	}
+	urlStr := stringVal(mapGet(actionVal, "url"))
+	return urlStr != "" && authEndpointRe.MatchString(urlStr)
 }
 
 func (a *Analyzer) seedTaintedVars(varsNode *yaml.Node, tainted map[string]struct{}) {
