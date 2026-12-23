@@ -1,0 +1,96 @@
+title = "aap-leaks default rules"
+
+# Skip known safe Ansible/AAP metadata fields before running any regexes.
+prefilter = '''
+(attributes["aap.no_log"] ?? "") == "true"
+|| matchesAny(attributes["aap.json_path"] ?? "", [
+  `(?i)(?:^|\.)(?:uuid|parent_uuid|play_uuid|playbook_uuid|task_uuid|guid)$`,
+  `(?i)(?:^|\.)related\.[a-z0-9_]+$`,
+  `(?i)(?:^|\.)invocation\.module_args\.(?:passno|key_file|ssh_key_bits|ssh_key_type|ssh_key_comment|ssh_key_file|update_password|validate_certs|force_basic_auth|return_content|status_code|follow_redirects|method|body_format|timeout)$`,
+  `(?i)(?:^|\.)passno$`,
+  `(?i)(?:^|\.)(?:checksum|md5|sha1|sha256|sha512|etag)$`
+])
+|| (
+  matchesAny(attributes["aap.task_action"] ?? "", [
+    `^(?:ansible\.builtin\.)?(?:set_fact|include_tasks|import_tasks|include_role|import_role|assert|fail)$`
+  ])
+  && matchesAny(attributes["aap.json_path"] ?? "", [
+    `(?i)(?:^|\.)(?:item|_ansible_item_label)\.key$`
+  ])
+)
+'''
+
+# Global finding suppression for Ansible/AAP masked placeholders and vault ciphertexts.
+filter = '''
+containsAny(finding.secret, [
+  "VALUE_SPECIFIED_IN_NO_LOG_PARAMETER",
+  "$ANSIBLE_VAULT;"
+])
+|| finding.secret == "$encrypted$"
+|| matchesAny(finding.secret, [
+  `^\{\{[^}]+\}\}$`,
+  `^/api/(?:controller|gateway|v2)/`,
+  `^https?://[^:@\s]+$`
+])
+'''
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "aap-http-auth-header"
+description = "HTTP Authorization header or API token header exposed in Ansible/AAP output."
+confidence = "high"
+specificity = 20
+regex = '''(?i)(?:Authorization\s*[:=]\s*["']?(?:Basic\s+([A-Za-z0-9+/]{8,}={0,2})|Bearer\s+([A-Za-z0-9._~+/=-]{12,})|(?:Token|Api-?Key)\s+([A-Za-z0-9._~+/=-]{10,}))|(?:PRIVATE-TOKEN|X-API-KEY|X-Auth-Token)\s*[:=]\s*["']?([A-Za-z0-9._~+/=-]{10,}))'''
+keywords = [
+  "authorization",
+  "bearer ",
+  "basic ",
+  "private-token",
+  "x-api-key",
+  "x-auth-token",
+]
+tags = ["aap", "http-auth"]
+filter = '''
+entropy(finding.secret) < 2.5
+|| matchesAny(finding.secret, [
+  `(?i)^(?:dummy|example|test|changeme|redacted|placeholder|null|none|true|false)$`
+])
+'''
+
+[[rules]]
+id = "aap-structured-secret-field"
+description = "Unprefixed secret value exposed under a secret-named field in structured Ansible/AAP data."
+confidence = "medium"
+specificity = -10
+regex = '''^([^\s]{8,512})$'''
+tags = ["aap", "structured"]
+filter = '''
+(attributes["aap.secret_key"] ?? "") != "true"
+|| matchesAny(attributes["aap.surface"] ?? "", [`^job_event\.stdout$`])
+|| matchesAny(finding.secret, [
+  `^(?:/|\./|\.\./|[A-Za-z]:\\)`,
+  `^https?://[^:@]+$`,
+  `^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`,
+  `^(?:true|false|yes|no|null|none|present|absent|latest|started|stopped|enabled|disabled|always|on_create|sha256|sha512|rsa|ed25519)$`,
+  `^[0-9]+$`
+])
+|| (entropy(finding.secret) < 2.8 && failsTokenEfficiency(finding.secret))
+|| (len(finding.secret) < 10 && entropy(finding.secret) < 3.0)
+'''
+
+[[rules]]
+id = "aap-session-cookie"
+description = "Session cookie exposed in Ansible uri task output."
+confidence = "medium"
+specificity = 5
+regex = '''^([A-Za-z0-9._~+/=-]{16,512})$'''
+tags = ["aap", "cookie"]
+filter = '''
+!matchesAny(attributes["aap.json_path"] ?? "", [
+  `(?i)(?:^|\.)(?:cookies\.|set_cookie$)`
+])
+|| entropy(finding.secret) < 3.0
+|| failsTokenEfficiency(finding.secret)
+'''

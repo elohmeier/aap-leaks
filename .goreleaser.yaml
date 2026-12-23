@@ -1,0 +1,73 @@
+version: 2
+
+project_name: aap-leaks
+
+metadata:
+  mod_timestamp: "{{ .CommitTimestamp }}"
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  - id: aap-leaks
+    main: ./cmd/aap-leaks
+    binary: aap-leaks
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -s -w -X main.version={{ .Version }} -X main.commit={{ .Commit }} -X main.date={{ .Date }}
+
+archives:
+  - id: binaries
+    ids:
+      - aap-leaks
+    formats:
+      - tar.gz
+    name_template: >-
+      {{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}
+    files:
+      - README.md
+      - LICENSE
+
+checksum:
+  name_template: checksums.txt
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-next"
+
+dockers_v2:
+  - id: aap-leaks
+    ids:
+      - aap-leaks
+    dockerfile: Dockerfile.goreleaser
+    images:
+      - ghcr.io/elohmeier/aap-leaks
+    tags:
+      - "{{ .Tag }}"
+      - "{{ .Version }}"
+      - latest
+    platforms:
+      - linux/amd64
+      - linux/arm64
+    sbom: false
+    labels:
+      org.opencontainers.image.title: "{{ .ProjectName }}"
+      org.opencontainers.image.description: Secret exposure and no_log hygiene scanner for Ansible Automation Platform (AAP) and AWX.
+      org.opencontainers.image.url: https://github.com/elohmeier/aap-leaks
+      org.opencontainers.image.source: https://github.com/elohmeier/aap-leaks
+      org.opencontainers.image.version: "{{ .Version }}"
+      org.opencontainers.image.revision: "{{ .FullCommit }}"
+      org.opencontainers.image.created: "{{ .Date }}"
+
+changelog:
+  disable: true
+
+release:
+  mode: append
