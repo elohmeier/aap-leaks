@@ -8,7 +8,8 @@ prefilter = '''
   `(?i)(?:^|\.)related\.[a-z0-9_]+$`,
   `(?i)(?:^|\.)invocation\.module_args\.(?:passno|key_file|ssh_key_bits|ssh_key_type|ssh_key_comment|ssh_key_file|update_password|validate_certs|force_basic_auth|return_content|status_code|follow_redirects|method|body_format|timeout)$`,
   `(?i)(?:^|\.)passno$`,
-  `(?i)(?:^|\.)(?:checksum|md5|sha1|sha256|sha512|etag)$`
+  `(?i)(?:^|\.)(?:checksum|md5|sha1|sha256|sha512|etag)$`,
+  `(?i)(?:^|\.)(?:galaxy_credentials|controller_projects(?:\[\d+\])?\.credential|__controller_project_item\.credential|__controller_organizations_item\.galaxy_credentials)`
 ])
 || (
   matchesAny(attributes["aap.task_action"] ?? "", [

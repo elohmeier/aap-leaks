@@ -220,14 +220,14 @@ th {
     {{end}}
   </div>
 
-  {{if or .RuleSummary .OrgScorecard .BlastRadius .Confirmed .Likely .Hygiene}}
+  {{if or .RuleSummary .OrgScorecard .BlastRadius .Confirmed .Likely .PostureHygiene .StaticHygiene .StaticGrouped}}
   <nav class="toc">
     {{if .RuleSummary}}<a href="#by-type">Findings by type ({{len .RuleSummary}})</a>{{end}}
     {{if .OrgScorecard}}<a href="#scorecard">Organizations ({{len .OrgScorecard}})</a>{{end}}
     {{if .BlastRadius}}<a href="#blast-radius">Secret propagation ({{len .BlastRadius}})</a>{{end}}
     {{if .Confirmed}}<a href="#confirmed">Confirmed secrets ({{.ConfirmedCount}})</a>{{end}}
     {{if .Likely}}<a href="#likely">Likely secrets ({{.LikelyCount}})</a>{{end}}
-    {{if .Hygiene}}<a href="#hygiene">Hygiene &amp; posture ({{.HygieneCount}})</a>{{end}}
+    {{if or .PostureHygiene .StaticHygiene .StaticGrouped}}<a href="#hygiene">Hygiene &amp; posture ({{.HygieneCount}})</a>{{end}}
   </nav>
   {{end}}
 
@@ -383,20 +383,21 @@ th {
   {{end}}
   {{end}}
 
-  {{if .Hygiene}}
+  {{if or .PostureHygiene .StaticHygiene .StaticGrouped}}
   <h2 id="hygiene"{{if or .Confirmed .Likely}} class="page-break"{{end}}>Hygiene &amp; Posture ({{.HygieneCount}})</h2>
+  {{if .PostureHygiene}}
   <table>
     <thead>
       <tr>
         <th>Rule</th>
         <th>Organization / Target</th>
         <th>Location</th>
-        <th>Task / Detail</th>
+        <th>Detail</th>
         <th class="num">Occ</th>
       </tr>
     </thead>
     <tbody>
-      {{range .Hygiene}}
+      {{range .PostureHygiene}}
       <tr>
         <td class="mono">{{.RuleID}}</td>
         <td class="mono">{{findingOrg .}}{{if .JobTemplate}}<br>{{.JobTemplate}}{{end}}</td>
@@ -408,8 +409,56 @@ th {
     </tbody>
   </table>
   {{end}}
+  {{if .StaticHygiene}}
+  <table>
+    <thead>
+      <tr>
+        <th>Rule</th>
+        <th>Repository / File</th>
+        <th>Task / Detail</th>
+        <th class="num">Occ</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .StaticHygiene}}
+      <tr>
+        <td class="mono">{{.RuleID}}{{if .ObservedAtRuntime}}<br><span class="sev-confirmed">Runtime leak</span>{{end}}</td>
+        <td class="mono">{{findingLoc .}}</td>
+        <td>{{if .Task}}<strong>{{.Task}}</strong><br>{{end}}{{.Description}}</td>
+        <td class="num">{{.Occurrences}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+  {{end}}
+  {{if .StaticGrouped}}
+  <p class="muted" style="margin:6px 0 10px;font-size:11.5px">Static playbook <code>no_log</code> findings grouped by repository and rule (use <code>--split-by-org</code> or JSON/SARIF output for individual file/line entries).</p>
+  <table>
+    <thead>
+      <tr>
+        <th>Repository</th>
+        <th>Rule</th>
+        <th>Sample Location</th>
+        <th class="num">Runtime Confirmed</th>
+        <th class="num">Tasks</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .StaticGrouped}}
+      <tr>
+        <td class="mono">{{.Repo}}</td>
+        <td class="mono">{{.RuleID}}</td>
+        <td class="mono">{{.SampleLocation}}</td>
+        <td class="num{{if .ObservedAtRuntime}} sev-confirmed{{end}}">{{.ObservedAtRuntime}}</td>
+        <td class="num"><strong>{{.Count}}</strong></td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+  {{end}}
+  {{end}}
 
-  {{if and (not .Confirmed) (not .Likely) (not .Hygiene)}}
+  {{if and (not .Confirmed) (not .Likely) (not .PostureHygiene) (not .StaticHygiene) (not .StaticGrouped)}}
   <p>No secret exposures or <code>no_log</code> issues detected.</p>
   {{end}}
 

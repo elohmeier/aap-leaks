@@ -560,9 +560,29 @@ func (e *JobEvent) IsNoLog() bool {
 	return false
 }
 
+// DefaultRunnerEvents limits AAP job_events API queries to result-bearing events,
+// skipping high-volume boilerplate (playbook_on_task_start, runner_on_start, runner_on_skipped).
+var DefaultRunnerEvents = []string{
+	"runner_on_ok",
+	"runner_item_on_ok",
+	"runner_on_failed",
+	"runner_item_on_failed",
+	"runner_on_unreachable",
+	"runner_on_async_ok",
+	"runner_on_async_failed",
+	"playbook_on_stats",
+}
+
 // StreamJobEvents streams paginated job_events for a single job to yield.
-func (c *Client) StreamJobEvents(ctx context.Context, jobID int, yield func(JobEvent) error) error {
-	path := fmt.Sprintf("/jobs/%d/job_events/?page_size=200&order_by=counter", jobID)
+// If eventTypes is non-empty, AAP filters events server-side via event__in.
+func (c *Client) StreamJobEvents(ctx context.Context, jobID int, eventTypes []string, yield func(JobEvent) error) error {
+	q := url.Values{}
+	q.Set("page_size", "200")
+	q.Set("order_by", "counter")
+	if len(eventTypes) > 0 {
+		q.Set("event__in", strings.Join(eventTypes, ","))
+	}
+	path := fmt.Sprintf("/jobs/%d/job_events/?%s", jobID, q.Encode())
 	for path != "" {
 		var page pageEnvelope[JobEvent]
 		if err := c.getJSON(ctx, path, &page); err != nil {
@@ -581,6 +601,27 @@ func (c *Client) StreamJobEvents(ctx context.Context, jobID int, yield func(JobE
 	return nil
 }
 
+// LatestTemplateJob returns the most recent job for a job template matching status
+// (or any status when status == ""), or nil if none exists.
+func (c *Client) LatestTemplateJob(ctx context.Context, templateID int, status string) (*Job, error) {
+	q := url.Values{}
+	q.Set("job_template", strconv.Itoa(templateID))
+	q.Set("order_by", "-id")
+	q.Set("page_size", "1")
+	if status != "" {
+		q.Set("status", status)
+	}
+	var page pageEnvelope[Job]
+	if err := c.getJSON(ctx, "/jobs/?"+q.Encode(), &page); err != nil {
+		return nil, err
+	}
+	if len(page.Results) == 0 {
+		return nil, nil
+	}
+	j := page.Results[0]
+	return &j, nil
+}
+
 // JobTemplate represents an AAP job template for posture & secret auditing.
 type JobTemplate struct {
 	ID            int    `json:"id"`
@@ -590,6 +631,7 @@ type JobTemplate struct {
 	DiffMode      bool   `json:"diff_mode"`
 	SurveyEnabled bool   `json:"survey_enabled"`
 	ExtraVars     string `json:"extra_vars"`
+	LastJobRun    string `json:"last_job_run"`
 	SummaryFields struct {
 		Organization *NamedRef  `json:"organization"`
 		Project      *NamedRef  `json:"project"`
@@ -653,6 +695,7 @@ type WorkflowJobTemplate struct {
 	Name          string `json:"name"`
 	SurveyEnabled bool   `json:"survey_enabled"`
 	ExtraVars     string `json:"extra_vars"`
+	LastJobRun    string `json:"last_job_run"`
 	SummaryFields struct {
 		Organization *NamedRef `json:"organization"`
 	} `json:"summary_fields"`
@@ -678,6 +721,133 @@ func (c *Client) GetWorkflowSurveySpec(ctx context.Context, wfID int) (*SurveySp
 		return nil, err
 	}
 	return &spec, nil
+}
+
+// WorkflowJob represents an executed AAP workflow job.
+type WorkflowJob struct {
+	ID            int    `json:"id"`
+	Name          string `json:"name"`
+	Status        string `json:"status"`
+	ExtraVars     string `json:"extra_vars"`
+	Started       string `json:"started"`
+	Finished      string `json:"finished"`
+	SummaryFields struct {
+		Organization        *NamedRef `json:"organization"`
+		WorkflowJobTemplate *NamedRef `json:"workflow_job_template"`
+	} `json:"summary_fields"`
+}
+
+func (w *WorkflowJob) OrgName() string {
+	if w.SummaryFields.Organization != nil {
+		return w.SummaryFields.Organization.Name
+	}
+	return ""
+}
+
+func (w *WorkflowJob) TemplateName() string {
+	if w.SummaryFields.WorkflowJobTemplate != nil {
+		return w.SummaryFields.WorkflowJobTemplate.Name
+	}
+	return w.Name
+}
+
+// LatestWorkflowJob returns the latest workflow job for a workflow job template.
+func (c *Client) LatestWorkflowJob(ctx context.Context, wfTemplateID int, status string) (*WorkflowJob, error) {
+	q := url.Values{}
+	q.Set("workflow_job_template", strconv.Itoa(wfTemplateID))
+	q.Set("order_by", "-id")
+	q.Set("page_size", "1")
+	if status != "" {
+		q.Set("status", status)
+	}
+	var page pageEnvelope[WorkflowJob]
+	if err := c.getJSON(ctx, "/workflow_jobs/?"+q.Encode(), &page); err != nil {
+		return nil, err
+	}
+	if len(page.Results) == 0 {
+		return nil, nil
+	}
+	wf := page.Results[0]
+	return &wf, nil
+}
+
+// Inventory, Group, and Host represent AAP inventory variable containers.
+type Inventory struct {
+	ID            int    `json:"id"`
+	Name          string `json:"name"`
+	Variables     string `json:"variables"`
+	SummaryFields struct {
+		Organization *NamedRef `json:"organization"`
+	} `json:"summary_fields"`
+}
+
+func (i *Inventory) OrgName() string {
+	if i.SummaryFields.Organization != nil {
+		return i.SummaryFields.Organization.Name
+	}
+	return ""
+}
+
+type Group struct {
+	ID            int    `json:"id"`
+	Name          string `json:"name"`
+	Inventory     int    `json:"inventory"`
+	Variables     string `json:"variables"`
+	SummaryFields struct {
+		Inventory *NamedRef `json:"inventory"`
+	} `json:"summary_fields"`
+}
+
+type Host struct {
+	ID            int    `json:"id"`
+	Name          string `json:"name"`
+	Inventory     int    `json:"inventory"`
+	Variables     string `json:"variables"`
+	SummaryFields struct {
+		Inventory *NamedRef `json:"inventory"`
+	} `json:"summary_fields"`
+}
+
+func (c *Client) ListInventories(ctx context.Context) ([]Inventory, error) {
+	var all []Inventory
+	path := "/inventories/?page_size=200"
+	for path != "" {
+		var page pageEnvelope[Inventory]
+		if err := c.getJSON(ctx, path, &page); err != nil {
+			return nil, err
+		}
+		all = append(all, page.Results...)
+		path = nextPath(page.Next)
+	}
+	return all, nil
+}
+
+func (c *Client) ListGroups(ctx context.Context) ([]Group, error) {
+	var all []Group
+	path := "/groups/?page_size=200"
+	for path != "" {
+		var page pageEnvelope[Group]
+		if err := c.getJSON(ctx, path, &page); err != nil {
+			return nil, err
+		}
+		all = append(all, page.Results...)
+		path = nextPath(page.Next)
+	}
+	return all, nil
+}
+
+func (c *Client) ListHosts(ctx context.Context) ([]Host, error) {
+	var all []Host
+	path := "/hosts/?page_size=200"
+	for path != "" {
+		var page pageEnvelope[Host]
+		if err := c.getJSON(ctx, path, &page); err != nil {
+			return nil, err
+		}
+		all = append(all, page.Results...)
+		path = nextPath(page.Next)
+	}
+	return all, nil
 }
 
 // ReadEventsFromFile loads AAP job events from a JSON array, AAP paginated envelope, or JSONL file.

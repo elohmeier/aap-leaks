@@ -91,13 +91,15 @@ func NewClient(cfg ClientConfig) (*Client, error) {
 
 // QueryOptions controls windowed scanning of awx.analytics.job_events.
 type QueryOptions struct {
-	Index       string
-	Since       time.Time
-	Until       time.Time
-	ExtraLucene string
-	BatchSize   int
-	MaxDocs     int
-	SkipNoLog   bool
+	Index            string
+	Since            time.Time
+	Until            time.Time
+	ExtraLucene      string
+	BatchSize        int
+	MaxDocs          int
+	SkipNoLog        bool
+	RunnerEventsOnly bool
+	Slice            time.Duration
 }
 
 type searchResponse struct {
@@ -111,16 +113,9 @@ type searchResponse struct {
 }
 
 // StreamJobEvents paginates through Elasticsearch documents using search_after
-// and converts each hit into an aap.JobEvent.
+// and converts each hit into an aap.JobEvent. When opts.Slice > 0, the time range
+// is walked in bounded slices to keep Elasticsearch search_after memory small.
 func (c *Client) StreamJobEvents(ctx context.Context, opts QueryOptions, yield func(aap.JobEvent) error) error {
-	index := opts.Index
-	if index == "" {
-		index = "*"
-	}
-	batch := opts.BatchSize
-	if batch <= 0 || batch > 1000 {
-		batch = 250
-	}
 	until := opts.Until
 	if until.IsZero() {
 		until = time.Now().UTC()
@@ -128,6 +123,37 @@ func (c *Client) StreamJobEvents(ctx context.Context, opts QueryOptions, yield f
 	since := opts.Since
 	if since.IsZero() {
 		since = until.Add(-15 * time.Minute)
+	}
+	if opts.Slice <= 0 || until.Sub(since) <= opts.Slice {
+		_, err := c.streamWindow(ctx, opts, since, until, opts.MaxDocs, yield)
+		return err
+	}
+
+	remaining := opts.MaxDocs
+	for winEnd := until; winEnd.After(since); {
+		winStart := winEnd.Add(-opts.Slice)
+		if winStart.Before(since) {
+			winStart = since
+		}
+		n, err := c.streamWindow(ctx, opts, winStart, winEnd, remaining, yield)
+		if err != nil {
+			return err
+		}
+		if opts.MaxDocs > 0 {
+			remaining -= n
+			if remaining <= 0 {
+				return nil
+			}
+		}
+		winEnd = winStart
+	}
+	return nil
+}
+
+func (c *Client) streamWindow(ctx context.Context, opts QueryOptions, since, until time.Time, maxDocs int, yield func(aap.JobEvent) error) (int, error) {
+	batch := opts.BatchSize
+	if batch <= 0 || batch > 1000 {
+		batch = 250
 	}
 
 	filters := []any{
@@ -149,6 +175,17 @@ func (c *Client) StreamJobEvents(ctx context.Context, opts QueryOptions, yield f
 			},
 		},
 	}
+	if opts.RunnerEventsOnly {
+		filters = append(filters, map[string]any{
+			"bool": map[string]any{
+				"should": []any{
+					map[string]any{"terms": map[string]any{"event.action": aap.DefaultRunnerEvents}},
+					map[string]any{"terms": map[string]any{"event": aap.DefaultRunnerEvents}},
+				},
+				"minimum_should_match": 1,
+			},
+		})
+	}
 	if strings.TrimSpace(opts.ExtraLucene) != "" {
 		filters = append(filters, map[string]any{
 			"query_string": map[string]any{
@@ -169,7 +206,10 @@ func (c *Client) StreamJobEvents(ctx context.Context, opts QueryOptions, yield f
 
 	var searchAfter []any
 	seen := 0
-	endpoint := fmt.Sprintf("%s/%s/_search", c.baseURL, strings.TrimLeft(index, "/"))
+	endpoint := c.baseURL + "/_search"
+	if idx := strings.TrimLeft(strings.TrimSpace(opts.Index), "/"); idx != "" {
+		endpoint = fmt.Sprintf("%s/%s/_search", c.baseURL, idx)
+	}
 
 	for {
 		body := map[string]any{
@@ -187,12 +227,12 @@ func (c *Client) StreamJobEvents(ctx context.Context, opts QueryOptions, yield f
 		}
 		payload, err := json.Marshal(body)
 		if err != nil {
-			return err
+			return seen, err
 		}
 
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
 		if err != nil {
-			return err
+			return seen, err
 		}
 		if c.hostHeader != "" {
 			req.Host = c.hostHeader
@@ -210,37 +250,37 @@ func (c *Client) StreamJobEvents(ctx context.Context, opts QueryOptions, yield f
 
 		resp, err := c.httpClient.Do(req)
 		if err != nil {
-			return err
+			return seen, err
 		}
 		var sr searchResponse
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 			snippet, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 			resp.Body.Close()
-			return fmt.Errorf("elasticsearch _search: HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(snippet)))
+			return seen, fmt.Errorf("elasticsearch _search: HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(snippet)))
 		}
 		err = json.NewDecoder(resp.Body).Decode(&sr)
 		resp.Body.Close()
 		if err != nil {
-			return fmt.Errorf("decode elasticsearch response: %w", err)
+			return seen, fmt.Errorf("decode elasticsearch response: %w", err)
 		}
 		if len(sr.Hits.Hits) == 0 {
-			return nil
+			return seen, nil
 		}
 
 		for _, hit := range sr.Hits.Hits {
 			ev := SourceToJobEvent(hit.Source)
 			if err := yield(ev); err != nil {
-				return err
+				return seen, err
 			}
 			seen++
-			if opts.MaxDocs > 0 && seen >= opts.MaxDocs {
-				return nil
+			if maxDocs > 0 && seen >= maxDocs {
+				return seen, nil
 			}
 		}
 
 		lastSort := sr.Hits.Hits[len(sr.Hits.Hits)-1].Sort
 		if len(lastSort) == 0 || len(sr.Hits.Hits) < batch {
-			return nil
+			return seen, nil
 		}
 		searchAfter = lastSort
 	}

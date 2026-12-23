@@ -188,3 +188,33 @@ func TestAggregatorCoalescingBlastRadiusAndFormats(t *testing.T) {
 		t.Fatalf("unexpected annotate filter result: len=%d suppressed=%d diff=%+v", len(annotated), suppressed2, diff2)
 	}
 }
+
+func TestNormalizeJSONPathAndCrossRef(t *testing.T) {
+	got := NormalizeJSONPath("res.results[0].patch_results.app01.prod.example.com.msg")
+	want := "res.patch_results.<host>.msg"
+	if got != want {
+		t.Fatalf("NormalizeJSONPath = %q, want %q", got, want)
+	}
+
+	rep := Report{
+		Findings: []Finding{
+			{
+				Severity: SeverityConfirmed,
+				RuleID:   "gitlab-pat",
+				Surface:  "job_event.res",
+				TaskPath: "/runner/project/roles/git/tasks/main.yml:13",
+			},
+			{
+				Severity: SeverityHygiene,
+				RuleID:   "nolog-git-auth",
+				Surface:  "playbook.static",
+				File:     "team/repo/roles/git/tasks/main.yml",
+				Line:     13,
+			},
+		},
+	}
+	rep.Enrich()
+	if !rep.Findings[1].ObservedAtRuntime {
+		t.Fatal("expected static finding matching runtime task_path to be marked ObservedAtRuntime")
+	}
+}

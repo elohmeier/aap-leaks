@@ -59,50 +59,58 @@ func ParseSeverity(s string) (Severity, error) {
 // Finding represents a single redacted secret exposure or no_log hygiene finding.
 // Raw secret values are never stored in Finding.
 type Finding struct {
-	DedupKey       string   `json:"dedup_key"`
-	Severity       Severity `json:"severity"`
-	RuleID         string   `json:"rule_id"`
-	RelatedRules   []string `json:"related_rules,omitempty"`
-	Description    string   `json:"description"`
-	Remediation    string   `json:"remediation,omitempty"`
-	Confidence     string   `json:"confidence,omitempty"`
-	BaselineStatus string   `json:"baseline_status,omitempty"`
-	Surface        string   `json:"surface"`
-	Controller     string   `json:"controller,omitempty"`
-	Organization   string   `json:"organization,omitempty"`
-	Project        string   `json:"project,omitempty"`
-	JobTemplate    string   `json:"job_template,omitempty"`
-	Playbook       string   `json:"playbook,omitempty"`
-	Role           string   `json:"role,omitempty"`
-	Task           string   `json:"task,omitempty"`
-	TaskAction     string   `json:"task_action,omitempty"`
-	TaskPath       string   `json:"task_path,omitempty"`
-	SCMRevision    string   `json:"scm_revision,omitempty"`
-	SourceURL      string   `json:"source_url,omitempty"`
-	JSONPath       string   `json:"json_path,omitempty"`
-	File           string   `json:"file,omitempty"`
-	Line           int      `json:"line,omitempty"`
-	RedactedMatch  string   `json:"redacted_match,omitempty"`
-	SecretLength   int      `json:"secret_length,omitempty"`
-	Entropy        float64  `json:"entropy,omitempty"`
-	Encodings      []string `json:"encodings,omitempty"`
-	Fingerprint    string   `json:"fingerprint,omitempty"`
-	Occurrences    int      `json:"occurrences"`
-	FirstSeen      string   `json:"first_seen,omitempty"`
-	LastSeen       string   `json:"last_seen,omitempty"`
-	SampleJobIDs   []int    `json:"sample_job_ids,omitempty"`
-	Fingerprints   []string `json:"secret_fingerprints,omitempty"`
+	DedupKey          string   `json:"dedup_key"`
+	Severity          Severity `json:"severity"`
+	RuleID            string   `json:"rule_id"`
+	RelatedRules      []string `json:"related_rules,omitempty"`
+	Description       string   `json:"description"`
+	Remediation       string   `json:"remediation,omitempty"`
+	Confidence        string   `json:"confidence,omitempty"`
+	BaselineStatus    string   `json:"baseline_status,omitempty"`
+	ObservedAtRuntime bool     `json:"observed_at_runtime,omitempty"`
+	Surface           string   `json:"surface"`
+	Controller        string   `json:"controller,omitempty"`
+	Organization      string   `json:"organization,omitempty"`
+	Project           string   `json:"project,omitempty"`
+	JobTemplate       string   `json:"job_template,omitempty"`
+	Playbook          string   `json:"playbook,omitempty"`
+	Role              string   `json:"role,omitempty"`
+	Task              string   `json:"task,omitempty"`
+	TaskAction        string   `json:"task_action,omitempty"`
+	TaskPath          string   `json:"task_path,omitempty"`
+	SCMRevision       string   `json:"scm_revision,omitempty"`
+	SourceURL         string   `json:"source_url,omitempty"`
+	JSONPath          string   `json:"json_path,omitempty"`
+	File              string   `json:"file,omitempty"`
+	Line              int      `json:"line,omitempty"`
+	RedactedMatch     string   `json:"redacted_match,omitempty"`
+	SecretLength      int      `json:"secret_length,omitempty"`
+	Entropy           float64  `json:"entropy,omitempty"`
+	Encodings         []string `json:"encodings,omitempty"`
+	Fingerprint       string   `json:"fingerprint,omitempty"`
+	Occurrences       int      `json:"occurrences"`
+	FirstSeen         string   `json:"first_seen,omitempty"`
+	LastSeen          string   `json:"last_seen,omitempty"`
+	SampleJobIDs      []int    `json:"sample_job_ids,omitempty"`
+	Fingerprints      []string `json:"secret_fingerprints,omitempty"`
 }
 
 var (
 	arrayIndexRe    = regexp.MustCompile(`\[\d+\]`)
 	resultsPrefixRe = regexp.MustCompile(`^res\.results\[\*\]\.`)
+	// fqdnSegRe collapses per-host FQDN keys inside structured results
+	// (e.g. "patch_results.host01.sub.example.com.msg" -> "patch_results.<host>.msg")
+	// so one leaking task across N patched servers stays 1 deduplicated finding.
+	fqdnSegRe = regexp.MustCompile(`(\.)[a-zA-Z0-9-]+\.[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+\.(msg|stdout|stderr|rc|changed|failed|results|output|content|status|value)\b`)
+	ipv4SegRe = regexp.MustCompile(`(\.)\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}(\.|$)`)
 )
 
-// NormalizeJSONPath collapses array indices and loop result wrappers for deduplication.
+// NormalizeJSONPath collapses array indices, loop result wrappers, and per-host FQDN/IP keys.
 func NormalizeJSONPath(p string) string {
 	n := arrayIndexRe.ReplaceAllString(p, "[*]")
 	n = resultsPrefixRe.ReplaceAllString(n, "res.")
+	n = fqdnSegRe.ReplaceAllString(n, "$1<host>.$2")
+	n = ipv4SegRe.ReplaceAllString(n, "$1<ip>$2")
 	return n
 }
 
@@ -221,11 +229,54 @@ type Report struct {
 	Findings     []Finding       `json:"findings"`
 }
 
-// Enrich computes RuleSummary, OrgScorecard, and BlastRadius summaries from Findings.
+// Enrich computes RuleSummary, OrgScorecard, BlastRadius, and runtime-to-static cross-references.
 func (r *Report) Enrich() {
+	r.crossReferenceRuntimeAndStatic()
 	r.RuleSummary = ComputeRuleSummary(r.Findings)
 	r.OrgScorecard = ComputeOrgScorecard(r.Findings)
 	r.BlastRadius = ComputeBlastRadius(r.Findings)
+}
+
+func (r *Report) crossReferenceRuntimeAndStatic() {
+	runtimePaths := make(map[string]struct{})
+	for _, f := range r.Findings {
+		if f.Surface == "playbook.static" || f.TaskPath == "" {
+			continue
+		}
+		norm := normalizeRunnerTaskPath(f.TaskPath)
+		if norm != "" {
+			runtimePaths[norm] = struct{}{}
+		}
+	}
+	if len(runtimePaths) == 0 {
+		return
+	}
+	for i := range r.Findings {
+		f := &r.Findings[i]
+		if f.Surface != "playbook.static" || f.File == "" {
+			continue
+		}
+		file := filepath.ToSlash(f.File)
+		withLine := file
+		if f.Line > 0 {
+			withLine = fmt.Sprintf("%s:%d", file, f.Line)
+		}
+		for rp := range runtimePaths {
+			if strings.HasSuffix(withLine, "/"+rp) || withLine == rp {
+				f.ObservedAtRuntime = true
+				break
+			}
+		}
+	}
+}
+
+func normalizeRunnerTaskPath(p string) string {
+	for _, prefix := range []string{"/runner/project/", "/var/lib/awx/projects/"} {
+		if idx := strings.Index(p, prefix); idx >= 0 {
+			return strings.TrimLeft(p[idx+len(prefix):], "/")
+		}
+	}
+	return strings.TrimLeft(p, "/")
 }
 
 // ComputeRuleSummary groups findings by (severity, rule_id, surface).

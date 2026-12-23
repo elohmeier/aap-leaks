@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -59,6 +60,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		hasFindings, err = cmdJobs(ctx, rest, stdout, stderr)
 	case "templates":
 		hasFindings, err = cmdTemplates(ctx, rest, stdout, stderr)
+	case "sweep":
+		hasFindings, err = cmdSweep(ctx, rest, stdout, stderr)
+	case "inventories":
+		hasFindings, err = cmdInventories(ctx, rest, stdout, stderr)
+	case "workflows":
+		hasFindings, err = cmdWorkflows(ctx, rest, stdout, stderr)
 	case "es":
 		hasFindings, err = cmdES(ctx, rest, stdout, stderr)
 	case "playbooks":
@@ -103,7 +110,10 @@ Usage:
 Commands:
   job <id>        Scan a single AAP job (extra_vars, artifacts, and job_events)
   jobs            Scan recent AAP jobs (metadata and optionally job_events)
+  sweep           Full-history template sweep: latest successful + latest failed job per active template
   templates       Audit AAP job templates and workflow templates (extra_vars, surveys, diff_mode, verbosity)
+  inventories     Audit AAP inventory, group, and host variables for plaintext secrets
+  workflows       Audit latest workflow job extra_vars across workflow job templates
   es              Scan awx.analytics.job_events in Elasticsearch / OpenSearch
   playbooks <dir> Static Ansible playbook/role no_log taint analysis
   sync-vars       Export secret variable names from AAP /credential_types/ (no secret values)
@@ -412,7 +422,7 @@ func cmdJob(ctx context.Context, args []string, stdout, stderr io.Writer) (bool,
 		agg.Add(f, job.ID, job.Finished)
 	}
 
-	err = client.StreamJobEvents(ctx, jobID, func(ev aap.JobEvent) error {
+	err = client.StreamJobEvents(ctx, jobID, aap.DefaultRunnerEvents, func(ev aap.JobEvent) error {
 		ev.Controller = cf.controller
 		if ev.Organization == "" {
 			ev.Organization = job.OrgName()
@@ -520,7 +530,7 @@ func cmdJobs(ctx context.Context, args []string, stdout, stderr io.Writer) (bool
 		}
 		errStopJob := errors.New("max-events-per-job reached")
 		jobEvents := 0
-		err = client.StreamJobEvents(ctx, job.ID, func(ev aap.JobEvent) error {
+		err = client.StreamJobEvents(ctx, job.ID, aap.DefaultRunnerEvents, func(ev aap.JobEvent) error {
 			if *maxEventsPerJob > 0 && jobEvents >= *maxEventsPerJob {
 				return errStopJob
 			}
@@ -628,6 +638,319 @@ func cmdTemplates(ctx context.Context, args []string, stdout, stderr io.Writer) 
 	return finalizeReport(cf, agg, stats, af.resolvedUIURL(cf.aapUIURL), stdout)
 }
 
+func cmdSweep(ctx context.Context, args []string, stdout, stderr io.Writer) (bool, error) {
+	fs := flag.NewFlagSet("sweep", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	cf := bindCommonFlags(fs)
+	af := bindAAPFlags(fs)
+	workers := fs.Int("workers", 4, "Concurrent job-template workers")
+	maxEventsPerJob := fs.Int("max-events-per-job", 1500, "Maximum runner/stats job_events per job (0 = unlimited)")
+	includeFailed := fs.Bool("include-failed", true, "Also scan the latest failed job for each template")
+	allEvents := fs.Bool("all-events", false, "Fetch all job_event types instead of server-side runner/stats filtering")
+	syncCreds := fs.Bool("auto-cred-vars", true, "Auto-discover secret variable names from AAP /credential_types/")
+	if err := fs.Parse(args); err != nil {
+		return false, err
+	}
+	if *workers < 1 {
+		*workers = 1
+	}
+
+	client, err := af.client()
+	if err != nil {
+		return false, err
+	}
+	var syncedVars []string
+	if *syncCreds {
+		if cts, err := client.ListCredentialTypes(ctx); err == nil {
+			cat := aap.ExtractSecretVarCatalog(cts)
+			syncedVars = append(syncedVars, cat.ExtraVars...)
+			syncedVars = append(syncedVars, cat.EnvVars...)
+		}
+	}
+	det, err := cf.detector(syncedVars)
+	if err != nil {
+		return false, err
+	}
+	projects := buildProjectSCMMap(ctx, client)
+	jts, err := client.ListJobTemplates(ctx)
+	if err != nil {
+		return false, err
+	}
+
+	var active []aap.JobTemplate
+	for _, jt := range jts {
+		if jt.LastJobRun != "" {
+			active = append(active, jt)
+		}
+	}
+
+	var eventTypes []string
+	if !*allEvents {
+		eventTypes = aap.DefaultRunnerEvents
+	}
+
+	var (
+		mu         sync.Mutex
+		agg        = report.NewAggregator()
+		stats      = report.Stats{ScannedTemplates: len(jts)}
+		scannedIDs = make(map[int]struct{})
+		firstErr   error
+	)
+
+	ch := make(chan aap.JobTemplate, len(active))
+	for _, jt := range active {
+		ch <- jt
+	}
+	close(ch)
+
+	errStopJob := errors.New("max-events-per-job reached")
+	var wg sync.WaitGroup
+	for range *workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for jt := range ch {
+				if ctx.Err() != nil {
+					return
+				}
+				statuses := []string{"successful"}
+				if *includeFailed {
+					statuses = append(statuses, "failed")
+				}
+				for _, st := range statuses {
+					job, err := client.LatestTemplateJob(ctx, jt.ID, st)
+					if err != nil {
+						mu.Lock()
+						if firstErr == nil {
+							firstErr = err
+						}
+						mu.Unlock()
+						continue
+					}
+					if job == nil {
+						continue
+					}
+					mu.Lock()
+					if _, seen := scannedIDs[job.ID]; seen {
+						mu.Unlock()
+						continue
+					}
+					scannedIDs[job.ID] = struct{}{}
+					stats.ScannedJobs++
+					mu.Unlock()
+
+					metaFindings, err := det.ScanJobMetadata(ctx, *job, cf.controller)
+					if err == nil {
+						mu.Lock()
+						for _, f := range metaFindings {
+							enrichSourceURL(&f, projects)
+							agg.Add(f, job.ID, job.Finished)
+						}
+						mu.Unlock()
+					}
+
+					jobEvents := 0
+					sErr := client.StreamJobEvents(ctx, job.ID, eventTypes, func(ev aap.JobEvent) error {
+						if *maxEventsPerJob > 0 && jobEvents >= *maxEventsPerJob {
+							return errStopJob
+						}
+						jobEvents++
+						ev.Controller = cf.controller
+						ev.Organization = job.OrgName()
+						ev.Project = job.ProjectName()
+						ev.JobTemplate = job.JobTemplateName()
+						ev.SCMRevision = job.SCMRevision
+
+						found, censored, scanErr := det.ScanJobEvent(ctx, ev)
+						if scanErr != nil {
+							return scanErr
+						}
+						mu.Lock()
+						stats.ScannedEvents++
+						if censored {
+							stats.CensoredEvents++
+						} else {
+							for _, f := range found {
+								enrichSourceURL(&f, projects)
+								agg.Add(f, job.ID, ev.Created)
+							}
+						}
+						mu.Unlock()
+						return nil
+					})
+					if sErr != nil && !errors.Is(sErr, errStopJob) && ctx.Err() == nil {
+						mu.Lock()
+						if firstErr == nil {
+							firstErr = sErr
+						}
+						mu.Unlock()
+					}
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	if firstErr != nil && stats.ScannedJobs == 0 {
+		return false, firstErr
+	}
+	if firstErr != nil {
+		fmt.Fprintf(stderr, "warning: partial sweep errors occurred (first: %v)\n", firstErr)
+	}
+
+	return finalizeReport(cf, agg, stats, af.resolvedUIURL(cf.aapUIURL), stdout)
+}
+
+func cmdInventories(ctx context.Context, args []string, stdout, stderr io.Writer) (bool, error) {
+	fs := flag.NewFlagSet("inventories", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	cf := bindCommonFlags(fs)
+	af := bindAAPFlags(fs)
+	includeHosts := fs.Bool("hosts", true, "Scan host variables")
+	includeGroups := fs.Bool("groups", true, "Scan group variables")
+	syncCreds := fs.Bool("auto-cred-vars", true, "Auto-discover secret variable names from AAP /credential_types/")
+	if err := fs.Parse(args); err != nil {
+		return false, err
+	}
+
+	client, err := af.client()
+	if err != nil {
+		return false, err
+	}
+	var syncedVars []string
+	if *syncCreds {
+		if cts, err := client.ListCredentialTypes(ctx); err == nil {
+			cat := aap.ExtractSecretVarCatalog(cts)
+			syncedVars = append(syncedVars, cat.ExtraVars...)
+			syncedVars = append(syncedVars, cat.EnvVars...)
+		}
+	}
+	det, err := cf.detector(syncedVars)
+	if err != nil {
+		return false, err
+	}
+
+	invs, err := client.ListInventories(ctx)
+	if err != nil {
+		return false, err
+	}
+	invOrg := make(map[int]string, len(invs))
+	invName := make(map[int]string, len(invs))
+	agg := report.NewAggregator()
+	now := time.Now().UTC().Format(time.RFC3339)
+	stats := report.Stats{}
+
+	for _, inv := range invs {
+		invOrg[inv.ID] = inv.OrgName()
+		invName[inv.ID] = inv.Name
+		found, err := det.ScanInventoryVariables(ctx, "inventory", inv.OrgName(), inv.Name, "", inv.Variables, cf.controller)
+		if err != nil {
+			return false, err
+		}
+		for _, f := range found {
+			agg.Add(f, 0, now)
+		}
+	}
+	if *includeGroups {
+		groups, err := client.ListGroups(ctx)
+		if err != nil {
+			return false, err
+		}
+		for _, g := range groups {
+			found, err := det.ScanInventoryVariables(ctx, "group", invOrg[g.Inventory], invName[g.Inventory], g.Name, g.Variables, cf.controller)
+			if err != nil {
+				return false, err
+			}
+			for _, f := range found {
+				agg.Add(f, 0, now)
+			}
+		}
+	}
+	if *includeHosts {
+		hosts, err := client.ListHosts(ctx)
+		if err != nil {
+			return false, err
+		}
+		for _, h := range hosts {
+			found, err := det.ScanInventoryVariables(ctx, "host", invOrg[h.Inventory], invName[h.Inventory], h.Name, h.Variables, cf.controller)
+			if err != nil {
+				return false, err
+			}
+			for _, f := range found {
+				agg.Add(f, 0, now)
+			}
+		}
+	}
+
+	return finalizeReport(cf, agg, stats, af.resolvedUIURL(cf.aapUIURL), stdout)
+}
+
+func cmdWorkflows(ctx context.Context, args []string, stdout, stderr io.Writer) (bool, error) {
+	fs := flag.NewFlagSet("workflows", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	cf := bindCommonFlags(fs)
+	af := bindAAPFlags(fs)
+	includeFailed := fs.Bool("include-failed", true, "Also scan the latest failed workflow job per workflow template")
+	syncCreds := fs.Bool("auto-cred-vars", true, "Auto-discover secret variable names from AAP /credential_types/")
+	if err := fs.Parse(args); err != nil {
+		return false, err
+	}
+
+	client, err := af.client()
+	if err != nil {
+		return false, err
+	}
+	var syncedVars []string
+	if *syncCreds {
+		if cts, err := client.ListCredentialTypes(ctx); err == nil {
+			cat := aap.ExtractSecretVarCatalog(cts)
+			syncedVars = append(syncedVars, cat.ExtraVars...)
+			syncedVars = append(syncedVars, cat.EnvVars...)
+		}
+	}
+	det, err := cf.detector(syncedVars)
+	if err != nil {
+		return false, err
+	}
+
+	wfts, err := client.ListWorkflowJobTemplates(ctx)
+	if err != nil {
+		return false, err
+	}
+	agg := report.NewAggregator()
+	stats := report.Stats{ScannedTemplates: len(wfts)}
+	seen := make(map[int]struct{})
+
+	for _, wft := range wfts {
+		if wft.LastJobRun == "" {
+			continue
+		}
+		statuses := []string{"successful"}
+		if *includeFailed {
+			statuses = append(statuses, "failed")
+		}
+		for _, st := range statuses {
+			wf, err := client.LatestWorkflowJob(ctx, wft.ID, st)
+			if err != nil || wf == nil {
+				continue
+			}
+			if _, ok := seen[wf.ID]; ok {
+				continue
+			}
+			seen[wf.ID] = struct{}{}
+			stats.ScannedJobs++
+			found, err := det.ScanWorkflowJobMetadata(ctx, *wf, cf.controller)
+			if err != nil {
+				return false, err
+			}
+			for _, f := range found {
+				agg.Add(f, wf.ID, wf.Finished)
+			}
+		}
+	}
+
+	return finalizeReport(cf, agg, stats, af.resolvedUIURL(cf.aapUIURL), stdout)
+}
+
 func cmdES(ctx context.Context, args []string, stdout, stderr io.Writer) (bool, error) {
 	fs := flag.NewFlagSet("es", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -640,12 +963,14 @@ func cmdES(ctx context.Context, args []string, stdout, stderr io.Writer) (bool, 
 	esHost := fs.String("es-host-header", os.Getenv("ES_HOST_HEADER"), "Optional Host/SNI override")
 	caBundle := fs.String("ca-bundle", os.Getenv("ES_CA_BUNDLE"), "Path to PEM CA bundle")
 	insecure := fs.Bool("insecure", envBool("ES_INSECURE"), "Skip TLS certificate verification")
-	index := fs.String("index", "*", "Index or data stream pattern to search")
+	index := fs.String("index", "", "Index or data stream pattern to search (empty queries <es-url>/_search directly)")
 	sinceDur := fs.Duration("since", 15*time.Minute, "Lookback window duration")
+	sliceDur := fs.Duration("slice", 6*time.Hour, "Slice long lookback windows into sequential search_after chunks (0 = single window)")
 	extraQuery := fs.String("query", "", "Additional Lucene query filter (e.g. 'logmgmt.kind:\"aap\"')")
-	batchSize := fs.Int("batch-size", 250, "Elasticsearch page size per search_after request")
-	maxDocs := fs.Int("max-docs", 5000, "Maximum documents to scan (0 = unlimited)")
+	batchSize := fs.Int("batch-size", 500, "Elasticsearch page size per search_after request")
+	maxDocs := fs.Int("max-docs", 0, "Maximum documents to scan (0 = unlimited)")
 	skipNoLog := fs.Bool("skip-no-log", true, "Exclude already-censored events at query time")
+	runnerOnly := fs.Bool("runner-events-only", true, "Filter server-side to runner result and stats events")
 	if err := fs.Parse(args); err != nil {
 		return false, err
 	}
@@ -675,13 +1000,15 @@ func cmdES(ctx context.Context, args []string, stdout, stderr io.Writer) (bool, 
 	stats := report.Stats{}
 
 	err = client.StreamJobEvents(ctx, es.QueryOptions{
-		Index:       *index,
-		Since:       since,
-		Until:       until,
-		ExtraLucene: *extraQuery,
-		BatchSize:   *batchSize,
-		MaxDocs:     *maxDocs,
-		SkipNoLog:   *skipNoLog,
+		Index:            *index,
+		Since:            since,
+		Until:            until,
+		ExtraLucene:      *extraQuery,
+		BatchSize:        *batchSize,
+		MaxDocs:          *maxDocs,
+		SkipNoLog:        *skipNoLog,
+		RunnerEventsOnly: *runnerOnly,
+		Slice:            *sliceDur,
 	}, func(ev aap.JobEvent) error {
 		if ev.Controller == "" {
 			ev.Controller = cf.controller

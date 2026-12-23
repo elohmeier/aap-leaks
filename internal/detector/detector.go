@@ -153,6 +153,18 @@ func (d *Detector) ScanJobMetadata(ctx context.Context, job aap.Job, controller 
 	return d.ScanFragments(ctx, frags)
 }
 
+// ScanWorkflowJobMetadata scans workflow_job.extra_vars.
+func (d *Detector) ScanWorkflowJobMetadata(ctx context.Context, wf aap.WorkflowJob, controller string) ([]report.Finding, error) {
+	frags := d.flattener.WorkflowJobExtraVarsFragments(wf, controller)
+	return d.ScanFragments(ctx, frags)
+}
+
+// ScanInventoryVariables scans AAP inventory, group, or host variables.
+func (d *Detector) ScanInventoryVariables(ctx context.Context, kind, org, invName, entityName, rawVars, controller string) ([]report.Finding, error) {
+	frags := d.flattener.InventoryVariablesFragments(kind, org, invName, entityName, rawVars, controller)
+	return d.ScanFragments(ctx, frags)
+}
+
 // AuditJobTemplate inspects a job template's extra_vars, survey_spec, and logging posture.
 func (d *Detector) AuditJobTemplate(ctx context.Context, jt aap.JobTemplate, spec *aap.SurveySpec, controller string) ([]report.Finding, error) {
 	var all []report.Finding

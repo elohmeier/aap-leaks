@@ -69,14 +69,20 @@ Checks static `extra_vars`, survey variables with secret-like names not using `t
 aap-leaks templates --format json --output template-audit.json
 ```
 
-### 5. Scan Recent Jobs (Metadata or Full Events)
+### 5. Full-History Template Sweep, Inventories & Workflows
 
 ```sh
+# Scan latest successful + latest failed job (metadata + runner/stats events) for every active job template
+aap-leaks sweep --workers 4 --format json --output sweep.json
+
+# Audit all inventory, group, and host variables
+aap-leaks inventories --format json --output inventories.json
+
+# Audit latest workflow job extra_vars across all workflow templates
+aap-leaks workflows --format json --output workflows.json
+
 # Lightweight: scan extra_vars & artifacts of the last 200 jobs
 aap-leaks jobs --since 24h --limit 200
-
-# Sample latest completed run of each job template including job_events
-aap-leaks jobs --since 24h --per-template --include-events
 ```
 
 ### 6. Scan `awx.analytics.job_events` in Elasticsearch / OpenSearch

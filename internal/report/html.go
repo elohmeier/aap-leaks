@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"io"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 )
@@ -25,6 +26,14 @@ var htmlReportTmpl = template.Must(
 		ParseFS(htmlTemplateFS, "templates/report.html.tmpl"),
 )
 
+type staticHygieneGroup struct {
+	Repo              string
+	RuleID            string
+	Count             int
+	ObservedAtRuntime int
+	SampleLocation    string
+}
+
 type htmlTemplateData struct {
 	Title          string
 	Version        string
@@ -41,11 +50,13 @@ type htmlTemplateData struct {
 	OrgScorecard   []OrgSummary
 	Confirmed      []Finding
 	Likely         []Finding
-	Hygiene        []Finding
+	PostureHygiene []Finding
+	StaticHygiene  []Finding
+	StaticGrouped  []staticHygieneGroup
 }
 
 func writeHTML(w io.Writer, rep Report) error {
-	var confirmed, likely, hygiene []Finding
+	var confirmed, likely, postureHygiene, staticHygiene []Finding
 	for _, f := range rep.Findings {
 		switch f.Severity {
 		case SeverityConfirmed:
@@ -53,8 +64,25 @@ func writeHTML(w io.Writer, rep Report) error {
 		case SeverityLikely:
 			likely = append(likely, f)
 		default:
-			hygiene = append(hygiene, f)
+			if f.Surface == "playbook.static" {
+				staticHygiene = append(staticHygiene, f)
+			} else {
+				postureHygiene = append(postureHygiene, f)
+			}
 		}
+	}
+
+	var staticGrouped []staticHygieneGroup
+	// When a unified report contains >50 static hygiene rows, group them by (repo, rule)
+	// so the printed PDF stays concise instead of expanding by dozens of pages.
+	if len(staticHygiene) > 50 {
+		staticGrouped = groupStaticHygiene(staticHygiene)
+		staticHygiene = nil
+	}
+
+	hygieneTotal := len(postureHygiene) + len(staticHygiene)
+	for _, g := range staticGrouped {
+		hygieneTotal += g.Count
 	}
 
 	noLogCoverage := ""
@@ -78,7 +106,7 @@ func writeHTML(w io.Writer, rep Report) error {
 		AAPUIURL:       strings.TrimRight(rep.AAPUIURL, "/"),
 		ConfirmedCount: len(confirmed),
 		LikelyCount:    len(likely),
-		HygieneCount:   len(hygiene),
+		HygieneCount:   hygieneTotal,
 		NoLogCoverage:  noLogCoverage,
 		Stats:          rep.Stats,
 		Diff:           rep.Diff,
@@ -87,9 +115,59 @@ func writeHTML(w io.Writer, rep Report) error {
 		OrgScorecard:   rep.OrgScorecard,
 		Confirmed:      confirmed,
 		Likely:         likely,
-		Hygiene:        hygiene,
+		PostureHygiene: postureHygiene,
+		StaticHygiene:  staticHygiene,
+		StaticGrouped:  staticGrouped,
 	}
 	return htmlReportTmpl.Execute(w, data)
+}
+
+func groupStaticHygiene(items []Finding) []staticHygieneGroup {
+	type key struct {
+		repo string
+		rule string
+	}
+	byKey := make(map[key]*staticHygieneGroup)
+	for _, f := range items {
+		parts := strings.Split(filepath.ToSlash(f.File), "/")
+		repo := f.File
+		if len(parts) >= 3 {
+			repo = strings.Join(parts[:3], "/")
+		} else if len(parts) >= 2 {
+			repo = strings.Join(parts[:2], "/")
+		}
+		k := key{repo: repo, rule: f.RuleID}
+		g, ok := byKey[k]
+		if !ok {
+			g = &staticHygieneGroup{
+				Repo:           repo,
+				RuleID:         f.RuleID,
+				SampleLocation: findingLocationLabel(f),
+			}
+			byKey[k] = g
+		}
+		g.Count++
+		if f.ObservedAtRuntime {
+			g.ObservedAtRuntime++
+		}
+	}
+	out := make([]staticHygieneGroup, 0, len(byKey))
+	for _, g := range byKey {
+		out = append(out, *g)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].ObservedAtRuntime != out[j].ObservedAtRuntime {
+			return out[i].ObservedAtRuntime > out[j].ObservedAtRuntime
+		}
+		if out[i].Count != out[j].Count {
+			return out[i].Count > out[j].Count
+		}
+		if out[i].Repo != out[j].Repo {
+			return out[i].Repo < out[j].Repo
+		}
+		return out[i].RuleID < out[j].RuleID
+	})
+	return out
 }
 
 func severityLabel(s Severity) string {

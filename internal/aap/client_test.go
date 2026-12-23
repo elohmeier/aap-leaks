@@ -82,7 +82,7 @@ func TestClient_ReadOnlyPagination(t *testing.T) {
 	}
 
 	var count int
-	err = client.StreamJobEvents(context.Background(), 10, func(ev JobEvent) error {
+	err = client.StreamJobEvents(context.Background(), 10, DefaultRunnerEvents, func(ev JobEvent) error {
 		count++
 		return nil
 	})

@@ -54,7 +54,7 @@ func New(secretVars ...string) *Flattener {
 
 var (
 	secretKeyRe = regexp.MustCompile(`(?i)(?:^|[._-])(?:pass(?:w(?:or)?d)?|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|auth(?:orization)?|bearer|client[_-]?secret|cred(?:ential)?s?|vault[_-]?pass(?:word)?|session[_-]?id|jwt|cookie|set[_-]?cookie|ssh[_-]?key(?:_data)?|signing[_-]?key)(?:$|[._-])`)
-	safeKeyRe   = regexp.MustCompile(`(?i)(?:^|[._-])(?:passno|key[_-]?(?:file|path|type|bits|comment|name|id|len|length|format|algo|algorithm|fingerprint|expiration(?:_date)?|expiry|expires(?:_at)?)|password[_-]?(?:file|path|hash[_-]?algo|policy|min[_-]?len|max[_-]?age|prompt|expiration(?:_date)?|expiry|expires(?:_at)?|age|days|rotation)|token[_-]?(?:url|uri|endpoint|type|ttl|expiry|expires(?:_at)?|expiration(?:_date)?|lifetime|header|name|scope|scopes|path|file|id)|secret[_-]?(?:name|path|id|ref|key[_-]?ref|store|engine|mount|version|arn|expiration(?:_date)?|expiry)|auth[_-]?(?:url|uri|endpoint|method|type|mode|scheme|domain|realm|enabled|required)|update_password|force_basic_auth|validate_certs|use_vault|vault_id|credentials_id|credential_type|expiration(?:_date)?(?:_match)?|expiry|expires_at|created_at|updated_at|rotated_at|regex|pattern)(?:$|[._-])`)
+	safeKeyRe   = regexp.MustCompile(`(?i)(?:^|[._-])(?:passno|key[_-]?(?:file|path|type|bits|comment|name|id|len|length|format|algo|algorithm|fingerprint|expiration(?:_date)?|expiry|expires(?:_at)?)|password[_-]?(?:file|path|hash[_-]?algo|policy|min[_-]?len|max[_-]?age|prompt|expiration(?:_date)?|expiry|expires(?:_at)?|age|days|rotation)|token[_-]?(?:url|uri|endpoint|type|ttl|expiry|expires(?:_at)?|expiration(?:_date)?|lifetime|header|name|scope|scopes|path|file|id)|secret[_-]?(?:name|path|id|ref|key[_-]?ref|store|engine|mount|version|arn|expiration(?:_date)?|expiry)|auth[_-]?(?:url|uri|endpoint|method|type|mode|scheme|domain|realm|enabled|required)|update_password|force_basic_auth|validate_certs|use_vault|vault_id|credentials_id|credential_type|galaxy_credentials|default_credential|expiration(?:_date)?(?:_match)?|expiry|expires_at|created_at|updated_at|rotated_at|regex|pattern)(?:$|[._-])`)
 )
 
 // IsSecretKeyName reports whether a JSON/YAML field key likely holds a secret value.
@@ -205,6 +205,47 @@ func (f *Flattener) WorkflowTemplateExtraVarsFragments(wf aap.WorkflowJobTemplat
 	}
 	var fragments []sources.Fragment
 	f.extractExtraVars(wf.ExtraVars, "workflow_jt.extra_vars", base, &fragments)
+	return fragments
+}
+
+// WorkflowJobExtraVarsFragments extracts fragments from an executed workflow job's extra_vars.
+func (f *Flattener) WorkflowJobExtraVarsFragments(wf aap.WorkflowJob, controller string) []sources.Fragment {
+	if strings.TrimSpace(wf.ExtraVars) == "" {
+		return nil
+	}
+	base := map[string]string{
+		AttrController:   controller,
+		AttrOrg:          wf.OrgName(),
+		AttrJobTemplate:  wf.TemplateName(),
+		AttrJobID:        strconv.Itoa(wf.ID),
+		AttrTimestamp:    wf.Finished,
+		AttrNoLog:        "false",
+		sources.AttrPath: fmt.Sprintf("workflow_job/%d/%s", wf.ID, wf.TemplateName()),
+	}
+	var fragments []sources.Fragment
+	f.extractExtraVars(wf.ExtraVars, "workflow_job.extra_vars", base, &fragments)
+	return fragments
+}
+
+// InventoryVariablesFragments extracts fragments from AAP inventory, group, or host variables.
+func (f *Flattener) InventoryVariablesFragments(kind, org, invName, entityName, rawVars, controller string) []sources.Fragment {
+	if strings.TrimSpace(rawVars) == "" || strings.TrimSpace(rawVars) == "{}" || strings.TrimSpace(rawVars) == "---" {
+		return nil
+	}
+	surface := kind + ".variables"
+	target := invName
+	if entityName != "" && entityName != invName {
+		target = invName + "/" + entityName
+	}
+	base := map[string]string{
+		AttrController:   controller,
+		AttrOrg:          org,
+		AttrJobTemplate:  target,
+		AttrNoLog:        "false",
+		sources.AttrPath: fmt.Sprintf("%s/%s", kind, target),
+	}
+	var fragments []sources.Fragment
+	f.extractExtraVars(rawVars, surface, base, &fragments)
 	return fragments
 }
 
