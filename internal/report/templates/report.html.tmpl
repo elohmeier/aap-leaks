@@ -109,10 +109,13 @@ table {
 thead { display: table-header-group; }
 tr { page-break-inside: avoid; break-inside: avoid; }
 th, td {
-  padding: 5px 8px 5px 0;
+  padding: 6px 14px 6px 0;
   border-bottom: 1px solid #e4e4e7;
   text-align: left;
   vertical-align: top;
+}
+th:last-child, td:last-child {
+  padding-right: 0;
 }
 th {
   border-bottom: 1.5px solid #a1a1aa;
@@ -127,8 +130,11 @@ th {
   text-align: right;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  padding-right: 0;
   padding-left: 10px;
+  padding-right: 18px;
+}
+.num:last-child {
+  padding-right: 0;
 }
 
 .sev-confirmed { color: #b91c1c; font-weight: 700; }
