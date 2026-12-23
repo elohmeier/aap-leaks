@@ -112,6 +112,10 @@ type searchResponse struct {
 	} `json:"hits"`
 }
 
+type msearchResponse struct {
+	Responses []searchResponse `json:"responses"`
+}
+
 // StreamJobEvents paginates through Elasticsearch documents using search_after
 // and converts each hit into an aap.JobEvent. When opts.Slice > 0, the time range
 // is walked in bounded slices to keep Elasticsearch search_after memory small.
@@ -206,10 +210,12 @@ func (c *Client) streamWindow(ctx context.Context, opts QueryOptions, since, unt
 
 	var searchAfter []any
 	seen := 0
+	idx := strings.TrimLeft(strings.TrimSpace(opts.Index), "/")
 	endpoint := c.baseURL + "/_search"
-	if idx := strings.TrimLeft(strings.TrimSpace(opts.Index), "/"); idx != "" {
+	if idx != "" {
 		endpoint = fmt.Sprintf("%s/%s/_search", c.baseURL, idx)
 	}
+	useMSearch := false
 
 	for {
 		body := map[string]any{
@@ -230,38 +236,21 @@ func (c *Client) streamWindow(ctx context.Context, opts QueryOptions, since, unt
 			return seen, err
 		}
 
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
+		sr, statusCode, errBody, err := c.doSearchRequest(ctx, endpoint, idx, payload, useMSearch)
 		if err != nil {
 			return seen, err
 		}
-		if c.hostHeader != "" {
-			req.Host = c.hostHeader
+		// Some proxies (e.g. Grafana Elasticsearch datasource proxy) only permit POST /_msearch.
+		if statusCode == http.StatusForbidden && !useMSearch && strings.Contains(strings.ToLower(errBody), "_msearch") {
+			useMSearch = true
+			endpoint = c.baseURL + "/_msearch"
+			sr, statusCode, errBody, err = c.doSearchRequest(ctx, endpoint, idx, payload, true)
+			if err != nil {
+				return seen, err
+			}
 		}
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Accept", "application/json")
-		switch {
-		case c.apiKey != "":
-			req.Header.Set("Authorization", "ApiKey "+c.apiKey)
-		case c.token != "":
-			req.Header.Set("Authorization", "Bearer "+c.token)
-		case c.username != "":
-			req.SetBasicAuth(c.username, c.password)
-		}
-
-		resp, err := c.httpClient.Do(req)
-		if err != nil {
-			return seen, err
-		}
-		var sr searchResponse
-		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-			snippet, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-			resp.Body.Close()
-			return seen, fmt.Errorf("elasticsearch _search: HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(snippet)))
-		}
-		err = json.NewDecoder(resp.Body).Decode(&sr)
-		resp.Body.Close()
-		if err != nil {
-			return seen, fmt.Errorf("decode elasticsearch response: %w", err)
+		if statusCode < 200 || statusCode >= 300 {
+			return seen, fmt.Errorf("elasticsearch search: HTTP %d: %s", statusCode, strings.TrimSpace(errBody))
 		}
 		if len(sr.Hits.Hits) == 0 {
 			return seen, nil
@@ -284,6 +273,69 @@ func (c *Client) streamWindow(ctx context.Context, opts QueryOptions, since, unt
 		}
 		searchAfter = lastSort
 	}
+}
+
+func (c *Client) doSearchRequest(ctx context.Context, endpoint, index string, searchBody []byte, useMSearch bool) (searchResponse, int, string, error) {
+	var reqBody []byte
+	contentType := "application/json"
+	if useMSearch {
+		hdr := map[string]any{}
+		if index != "" {
+			hdr["index"] = index
+		}
+		hb, err := json.Marshal(hdr)
+		if err != nil {
+			return searchResponse{}, 0, "", err
+		}
+		reqBody = append(append(append(hb, '\n'), searchBody...), '\n')
+		contentType = "application/x-ndjson"
+	} else {
+		reqBody = searchBody
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(reqBody))
+	if err != nil {
+		return searchResponse{}, 0, "", err
+	}
+	if c.hostHeader != "" {
+		req.Host = c.hostHeader
+	}
+	req.Header.Set("Content-Type", contentType)
+	req.Header.Set("Accept", "application/json")
+	switch {
+	case c.apiKey != "":
+		req.Header.Set("Authorization", "ApiKey "+c.apiKey)
+	case c.token != "":
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	case c.username != "":
+		req.SetBasicAuth(c.username, c.password)
+	}
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return searchResponse{}, 0, "", err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		snippet, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return searchResponse{}, resp.StatusCode, string(snippet), nil
+	}
+	if useMSearch {
+		var mr msearchResponse
+		if err := json.NewDecoder(resp.Body).Decode(&mr); err != nil {
+			return searchResponse{}, resp.StatusCode, "", fmt.Errorf("decode elasticsearch _msearch response: %w", err)
+		}
+		if len(mr.Responses) == 0 {
+			return searchResponse{}, resp.StatusCode, "", nil
+		}
+		return mr.Responses[0], resp.StatusCode, "", nil
+	}
+	var sr searchResponse
+	if err := json.NewDecoder(resp.Body).Decode(&sr); err != nil {
+		return searchResponse{}, resp.StatusCode, "", fmt.Errorf("decode elasticsearch response: %w", err)
+	}
+	return sr, resp.StatusCode, "", nil
 }
 
 // SourceToJobEvent converts an Elasticsearch _source document (supporting both nested
