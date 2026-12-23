@@ -36,6 +36,7 @@ type htmlTemplateData struct {
 	NoLogCoverage  string
 	Stats          Stats
 	Diff           *BaselineDiff
+	RuleSummary    []RuleSummary
 	BlastRadius    []SecretCluster
 	OrgScorecard   []OrgSummary
 	Confirmed      []Finding
@@ -81,6 +82,7 @@ func writeHTML(w io.Writer, rep Report) error {
 		NoLogCoverage:  noLogCoverage,
 		Stats:          rep.Stats,
 		Diff:           rep.Diff,
+		RuleSummary:    rep.RuleSummary,
 		BlastRadius:    rep.BlastRadius,
 		OrgScorecard:   rep.OrgScorecard,
 		Confirmed:      confirmed,

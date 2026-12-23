@@ -48,18 +48,26 @@ func writeMarkdown(w io.Writer, rep Report) error {
 	}
 	fmt.Fprintln(w)
 
-	if len(rep.BlastRadius) > 0 {
-		fmt.Fprintln(w, "## Secret Propagation / Blast Radius")
+	if len(rep.RuleSummary) > 0 {
+		fmt.Fprintln(w, "## Findings by Type")
 		fmt.Fprintln(w)
-		fmt.Fprintln(w, "| Severity | Rule | Fingerprint | Orgs | Templates | Surfaces | Occurrences |")
-		fmt.Fprintln(w, "| --- | --- | --- | --- | --- | --- | ---: |")
+		fmt.Fprintln(w, "| Severity | Rule | Surface | Findings | Orgs | Occurrences |")
+		fmt.Fprintln(w, "| --- | --- | --- | ---: | ---: | ---: |")
+		for _, rs := range rep.RuleSummary {
+			fmt.Fprintf(w, "| `%s` | `%s` | `%s` | %d | %d | %d |\n",
+				rs.Severity, rs.RuleID, rs.Surface, rs.Findings, rs.Organizations, rs.Occurrences)
+		}
+		fmt.Fprintln(w)
+	}
+
+	if len(rep.BlastRadius) > 0 {
+		fmt.Fprintln(w, "## Secret Propagation")
+		fmt.Fprintln(w)
+		fmt.Fprintln(w, "| Severity | Rule | Distinct Secrets | Orgs | Templates | Surfaces | Occurrences |")
+		fmt.Fprintln(w, "| --- | --- | ---: | --- | --- | --- | ---: |")
 		for _, c := range rep.BlastRadius {
-			fp := c.Fingerprint
-			if len(fp) > 22 {
-				fp = fp[:22] + "…"
-			}
-			fmt.Fprintf(w, "| `%s` | `%s` | `%s` | %s | %s | %s | %d |\n",
-				c.Severity, c.RuleID, fp,
+			fmt.Fprintf(w, "| `%s` | `%s` | %d | %s | %s | %s | %d |\n",
+				c.Severity, c.RuleID, c.DistinctSecrets,
 				mdCodeList(c.Organizations), mdCodeList(c.JobTemplates), mdCodeList(c.Surfaces),
 				c.TotalOccurrences)
 		}

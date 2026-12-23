@@ -100,7 +100,10 @@ func TestAggregatorCoalescingBlastRadiusAndFormats(t *testing.T) {
 	}
 	rep.Enrich()
 
-	if len(rep.BlastRadius) != 1 || len(rep.BlastRadius[0].Organizations) != 2 {
+	if len(rep.RuleSummary) != 3 {
+		t.Fatalf("expected 3 rule summary entries, got %+v", rep.RuleSummary)
+	}
+	if len(rep.BlastRadius) != 1 || len(rep.BlastRadius[0].Organizations) != 2 || rep.BlastRadius[0].DistinctSecrets != 1 {
 		t.Fatalf("expected 1 cross-org blast-radius cluster, got %+v", rep.BlastRadius)
 	}
 	if len(rep.OrgScorecard) != 3 {
@@ -131,7 +134,7 @@ func TestAggregatorCoalescingBlastRadiusAndFormats(t *testing.T) {
 				t.Errorf("missing prometheus metric in %q", out)
 			}
 		case "html":
-			if !strings.Contains(out, "Secret Propagation") || !strings.Contains(out, "Organizations") {
+			if !strings.Contains(out, "Findings by Type") || !strings.Contains(out, "Secret Propagation") || !strings.Contains(out, "Organizations") {
 				t.Errorf("HTML missing expected sections")
 			}
 			if strings.Contains(out, "<script") {
@@ -141,7 +144,7 @@ func TestAggregatorCoalescingBlastRadiusAndFormats(t *testing.T) {
 				t.Errorf("unescaped script tag found in HTML output")
 			}
 		case "markdown":
-			if !strings.Contains(out, "## Secret Propagation / Blast Radius") || !strings.Contains(out, "## Organization Scorecard") {
+			if !strings.Contains(out, "## Findings by Type") || !strings.Contains(out, "## Secret Propagation") || !strings.Contains(out, "## Organization Scorecard") {
 				t.Errorf("Markdown missing expected sections")
 			}
 		case "gitlab-codequality":

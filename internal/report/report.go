@@ -181,10 +181,21 @@ type OrgSummary struct {
 	TopSurface   string `json:"top_surface,omitempty"`
 }
 
-// SecretCluster identifies a single redacted secret fingerprint observed across
-// multiple templates, surfaces, or organizations (e.g. set_stats -> extra_vars propagation).
+// RuleSummary aggregates findings by severity, rule, and surface for an executive overview.
+type RuleSummary struct {
+	Severity      Severity `json:"severity"`
+	RuleID        string   `json:"rule_id"`
+	Surface       string   `json:"surface"`
+	Findings      int      `json:"findings"`
+	Organizations int      `json:"organizations"`
+	Occurrences   int      `json:"occurrences"`
+}
+
+// SecretCluster identifies redacted secret(s) observed propagating across
+// multiple templates, organizations, or artifact->extra_vars boundaries.
 type SecretCluster struct {
 	Fingerprint      string   `json:"fingerprint"`
+	DistinctSecrets  int      `json:"distinct_secrets"`
 	Severity         Severity `json:"severity"`
 	RuleID           string   `json:"rule_id"`
 	SecretLength     int      `json:"secret_length,omitempty"`
@@ -204,15 +215,77 @@ type Report struct {
 	AAPUIURL     string          `json:"aap_ui_url,omitempty"`
 	Stats        Stats           `json:"stats"`
 	Diff         *BaselineDiff   `json:"baseline_diff,omitempty"`
+	RuleSummary  []RuleSummary   `json:"rule_summary,omitempty"`
 	OrgScorecard []OrgSummary    `json:"org_scorecard,omitempty"`
 	BlastRadius  []SecretCluster `json:"blast_radius,omitempty"`
 	Findings     []Finding       `json:"findings"`
 }
 
-// Enrich computes OrgScorecard and BlastRadius summaries from Findings.
+// Enrich computes RuleSummary, OrgScorecard, and BlastRadius summaries from Findings.
 func (r *Report) Enrich() {
+	r.RuleSummary = ComputeRuleSummary(r.Findings)
 	r.OrgScorecard = ComputeOrgScorecard(r.Findings)
 	r.BlastRadius = ComputeBlastRadius(r.Findings)
+}
+
+// ComputeRuleSummary groups findings by (severity, rule_id, surface).
+func ComputeRuleSummary(findings []Finding) []RuleSummary {
+	type key struct {
+		sev  Severity
+		rule string
+		surf string
+	}
+	type acc struct {
+		summary RuleSummary
+		orgs    map[string]struct{}
+	}
+	byKey := make(map[key]*acc)
+	for _, f := range findings {
+		k := key{sev: f.Severity, rule: f.RuleID, surf: f.Surface}
+		a, ok := byKey[k]
+		if !ok {
+			a = &acc{
+				summary: RuleSummary{
+					Severity: f.Severity,
+					RuleID:   f.RuleID,
+					Surface:  f.Surface,
+				},
+				orgs: make(map[string]struct{}),
+			}
+			byKey[k] = a
+		}
+		a.summary.Findings++
+		a.summary.Occurrences += max(1, f.Occurrences)
+		org := f.Organization
+		if org == "" && f.File != "" {
+			org = strings.Split(filepath.ToSlash(f.File), "/")[0]
+		}
+		if org != "" {
+			a.orgs[org] = struct{}{}
+		}
+	}
+	out := make([]RuleSummary, 0, len(byKey))
+	for _, a := range byKey {
+		a.summary.Organizations = len(a.orgs)
+		out = append(out, a.summary)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		ri, rj := SeverityRank(out[i].Severity), SeverityRank(out[j].Severity)
+		if ri != rj {
+			return ri > rj
+		}
+		if out[i].Findings != out[j].Findings {
+			return out[i].Findings > out[j].Findings
+		}
+		if out[i].Occurrences != out[j].Occurrences {
+			return out[i].Occurrences > out[j].Occurrences
+		}
+		if out[i].RuleID != out[j].RuleID {
+			return out[i].RuleID < out[j].RuleID
+		}
+		return out[i].Surface < out[j].Surface
+	})
+	return out
 }
 
 // ComputeOrgScorecard summarizes findings per organization sorted by severity weight.
@@ -349,15 +422,49 @@ func ComputeBlastRadius(findings []Finding) []SecretCluster {
 		}
 	}
 
-	var out []SecretCluster
+	// Keep only true cross-template, cross-org, or artifact->extra_vars propagation
+	// (ignore same-template job_event.res + job_event.stdout duplicates), then collapse
+	// identical propagation paths across ephemeral per-run tokens into one path row.
+	byPath := make(map[string]*SecretCluster)
 	for _, a := range byFP {
-		if len(a.orgs) < 2 && len(a.jts) < 2 && len(a.surfs) < 2 {
+		_, hasArtifact := a.surfs["job.artifacts"]
+		_, hasArtifactData := a.surfs["job_event.artifact_data"]
+		_, hasExtraVars := a.surfs["job.extra_vars"]
+		crossBoundary := (hasArtifact || hasArtifactData) && hasExtraVars
+		if len(a.orgs) < 2 && len(a.jts) < 2 && !crossBoundary {
 			continue
 		}
 		a.cluster.Organizations = sortedSet(a.orgs)
 		a.cluster.JobTemplates = sortedSet(a.jts)
 		a.cluster.Surfaces = sortedSet(a.surfs)
-		out = append(out, a.cluster)
+		a.cluster.DistinctSecrets = 1
+
+		pathKey := strings.Join([]string{
+			string(a.cluster.Severity),
+			a.cluster.RuleID,
+			strings.Join(a.cluster.Organizations, ","),
+			strings.Join(a.cluster.JobTemplates, ","),
+			strings.Join(a.cluster.Surfaces, ","),
+		}, "\x00")
+		if existing, ok := byPath[pathKey]; ok {
+			existing.DistinctSecrets++
+			existing.FindingCount += a.cluster.FindingCount
+			existing.TotalOccurrences += a.cluster.TotalOccurrences
+			if a.cluster.SecretLength > existing.SecretLength {
+				existing.SecretLength = a.cluster.SecretLength
+			}
+			if a.cluster.Entropy > existing.Entropy {
+				existing.Entropy = a.cluster.Entropy
+			}
+		} else {
+			cp := a.cluster
+			byPath[pathKey] = &cp
+		}
+	}
+
+	out := make([]SecretCluster, 0, len(byPath))
+	for _, c := range byPath {
+		out = append(out, *c)
 	}
 	sort.Slice(out, func(i, j int) bool {
 		ri, rj := SeverityRank(out[i].Severity), SeverityRank(out[j].Severity)

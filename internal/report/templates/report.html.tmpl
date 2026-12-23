@@ -220,40 +220,39 @@ th {
     {{end}}
   </div>
 
-  {{if or .BlastRadius .OrgScorecard .Confirmed .Likely .Hygiene}}
+  {{if or .RuleSummary .OrgScorecard .BlastRadius .Confirmed .Likely .Hygiene}}
   <nav class="toc">
-    {{if .BlastRadius}}<a href="#blast-radius">Secret propagation ({{len .BlastRadius}})</a>{{end}}
+    {{if .RuleSummary}}<a href="#by-type">Findings by type ({{len .RuleSummary}})</a>{{end}}
     {{if .OrgScorecard}}<a href="#scorecard">Organizations ({{len .OrgScorecard}})</a>{{end}}
+    {{if .BlastRadius}}<a href="#blast-radius">Secret propagation ({{len .BlastRadius}})</a>{{end}}
     {{if .Confirmed}}<a href="#confirmed">Confirmed secrets ({{.ConfirmedCount}})</a>{{end}}
     {{if .Likely}}<a href="#likely">Likely secrets ({{.LikelyCount}})</a>{{end}}
     {{if .Hygiene}}<a href="#hygiene">Hygiene &amp; posture ({{.HygieneCount}})</a>{{end}}
   </nav>
   {{end}}
 
-  {{if .BlastRadius}}
-  <h2 id="blast-radius">Secret Propagation</h2>
+  {{if .RuleSummary}}
+  <h2 id="by-type">Findings by Type</h2>
   <table>
     <thead>
       <tr>
         <th>Severity</th>
         <th>Rule</th>
-        <th>Fingerprint</th>
-        <th>Organizations</th>
-        <th>Job Templates</th>
-        <th>Surfaces</th>
+        <th>Surface</th>
+        <th class="num">Findings</th>
+        <th class="num">Orgs</th>
         <th class="num">Occurrences</th>
       </tr>
     </thead>
     <tbody>
-      {{range .BlastRadius}}
+      {{range .RuleSummary}}
       <tr>
         <td class="{{if eq .Severity "CONFIRMED_SECRET"}}sev-confirmed{{else if eq .Severity "LIKELY_SECRET"}}sev-likely{{else}}sev-hygiene{{end}}">{{sevLabel .Severity}}</td>
         <td class="mono">{{.RuleID}}</td>
-        <td class="mono">{{shortFP .Fingerprint}}</td>
-        <td class="mono">{{join .Organizations ", "}}</td>
-        <td class="mono">{{join .JobTemplates ", "}}</td>
-        <td class="mono">{{join .Surfaces ", "}}</td>
-        <td class="num">{{.TotalOccurrences}}</td>
+        <td class="mono">{{.Surface}}</td>
+        <td class="num"><strong>{{.Findings}}</strong></td>
+        <td class="num">{{.Organizations}}</td>
+        <td class="num">{{.Occurrences}}</td>
       </tr>
       {{end}}
     </tbody>
@@ -284,6 +283,36 @@ th {
         <td class="num"><strong>{{.Total}}</strong></td>
         <td class="num">{{.Occurrences}}</td>
         <td class="mono">{{.TopSurface}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+  {{end}}
+
+  {{if .BlastRadius}}
+  <h2 id="blast-radius">Secret Propagation</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Severity</th>
+        <th>Rule</th>
+        <th class="num">Secrets</th>
+        <th>Organizations</th>
+        <th>Job Templates</th>
+        <th>Surfaces</th>
+        <th class="num">Occurrences</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .BlastRadius}}
+      <tr>
+        <td class="{{if eq .Severity "CONFIRMED_SECRET"}}sev-confirmed{{else if eq .Severity "LIKELY_SECRET"}}sev-likely{{else}}sev-hygiene{{end}}">{{sevLabel .Severity}}</td>
+        <td class="mono">{{.RuleID}}</td>
+        <td class="num"><strong>{{.DistinctSecrets}}</strong></td>
+        <td class="mono">{{join .Organizations ", "}}</td>
+        <td class="mono">{{join .JobTemplates ", "}}</td>
+        <td class="mono">{{join .Surfaces ", "}}</td>
+        <td class="num">{{.TotalOccurrences}}</td>
       </tr>
       {{end}}
     </tbody>
