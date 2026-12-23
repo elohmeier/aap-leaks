@@ -5,552 +5,508 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Title}} — {{.GeneratedAt}}</title>
 <style>
-:root {
-  --bg: #f7f8fa;
-  --surface: #ffffff;
-  --surface-alt: #f1f4f8;
-  --border: #dfe4ec;
-  --text: #161b22;
-  --muted: #57606a;
-  --accent: #0969da;
-  --confirmed-bg: #ffebe9;
-  --confirmed-fg: #cf222e;
-  --confirmed-bd: #ff818266;
-  --likely-bg: #fff8c5;
-  --likely-fg: #9a6700;
-  --likely-bd: #d4a72c66;
-  --hygiene-bg: #ddf4ff;
-  --hygiene-fg: #0969da;
-  --hygiene-bd: #54aeff66;
-  --ok-bg: #dafbe1;
-  --ok-fg: #1a7f37;
-  --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0d1117;
-    --surface: #161b22;
-    --surface-alt: #1c2128;
-    --border: #30363d;
-    --text: #e6edf3;
-    --muted: #8b949e;
-    --accent: #58a6ff;
-    --confirmed-bg: #3c1618;
-    --confirmed-fg: #ff7b72;
-    --confirmed-bd: #f8514966;
-    --likely-bg: #3b2e0c;
-    --likely-fg: #e3b341;
-    --likely-bd: #d2992266;
-    --hygiene-bg: #112942;
-    --hygiene-fg: #79c0ff;
-    --hygiene-bd: #388bfd66;
-    --ok-bg: #122d1b;
-    --ok-fg: #56d364;
-  }
+@page {
+  size: A4 portrait;
+  margin: 16mm 14mm 18mm 14mm;
 }
 * { box-sizing: border-box; }
 body {
   margin: 0;
-  background: var(--bg);
-  color: var(--text);
-  font: 14px/1.5 var(--sans);
+  background: #ffffff;
+  color: #111827;
+  font: 12.5px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
 }
-a { color: var(--accent); text-decoration: none; }
-a:hover { text-decoration: underline; }
-code, .mono { font-family: var(--mono); font-size: 12px; }
-.wrap { max-width: 1400px; margin: 0 auto; padding: 20px 24px 48px; }
-header {
-  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline;
-  gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--border); margin-bottom: 18px;
+.page {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 24px 28px 40px;
 }
-header h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
-.meta { color: var(--muted); font-size: 12px; display: flex; flex-wrap: wrap; gap: 12px; }
-.kpis {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-  gap: 12px; margin-bottom: 20px;
-}
-.kpi {
-  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
-  padding: 14px 16px;
-}
-.kpi .label { font-size: 12px; color: var(--muted); font-weight: 500; }
-.kpi .val { font-size: 26px; font-weight: 700; margin: 2px 0; line-height: 1.2; }
-.kpi .sub { font-size: 12px; color: var(--muted); }
-.kpi.confirmed .val { color: var(--confirmed-fg); }
-.kpi.likely .val { color: var(--likely-fg); }
-.kpi.hygiene .val { color: var(--hygiene-fg); }
-section {
-  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
-  margin-bottom: 18px; overflow: hidden;
-}
-.sec-head {
-  padding: 12px 16px; border-bottom: 1px solid var(--border);
-  display: flex; justify-content: space-between; align-items: center; gap: 10px;
-  background: var(--surface-alt);
-}
-.sec-head h2 { margin: 0; font-size: 14px; font-weight: 600; }
-.sec-head .hint { font-size: 12px; color: var(--muted); }
-.badge {
-  display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px;
-  font-weight: 600; border: 1px solid transparent; white-space: nowrap;
-}
-.badge.CONFIRMED_SECRET { background: var(--confirmed-bg); color: var(--confirmed-fg); border-color: var(--confirmed-bd); }
-.badge.LIKELY_SECRET { background: var(--likely-bg); color: var(--likely-fg); border-color: var(--likely-bd); }
-.badge.HYGIENE { background: var(--hygiene-bg); color: var(--hygiene-fg); border-color: var(--hygiene-bd); }
-.badge.new { background: var(--ok-bg); color: var(--ok-fg); }
-.badge.open { background: var(--surface-alt); color: var(--muted); border-color: var(--border); }
-.blast-grid {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
-  gap: 12px; padding: 14px 16px;
-}
-.blast-card {
-  border: 1px solid var(--confirmed-bd); background: var(--surface-alt);
-  border-radius: 6px; padding: 12px;
-}
-.blast-card .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
-.blast-card .detail { font-size: 12px; color: var(--muted); margin: 4px 0; }
-.blast-card button {
-  margin-top: 6px; font-size: 12px; padding: 4px 10px; border-radius: 5px;
-  border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer;
-}
-.blast-card button:hover { border-color: var(--accent); color: var(--accent); }
-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
-th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); background: var(--surface-alt); font-weight: 600; }
-tr.clickable:hover { background: var(--surface-alt); cursor: pointer; }
-.num { text-align: right; font-variant-numeric: tabular-nums; }
-.filters {
-  padding: 12px 16px; border-bottom: 1px solid var(--border);
-  display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
-}
-.pill {
-  padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border);
-  background: var(--surface); color: var(--text); font-size: 12px; cursor: pointer; font-weight: 500;
-}
-.pill.active { background: var(--accent); border-color: var(--accent); color: #fff; }
-.filters select, .filters input[type="search"] {
-  padding: 5px 9px; border-radius: 6px; border: 1px solid var(--border);
-  background: var(--surface); color: var(--text); font-size: 12px;
-}
-.filters input[type="search"] { min-width: 220px; flex: 1; }
-.reset-btn {
-  padding: 5px 10px; border-radius: 6px; border: 1px solid var(--border);
-  background: var(--surface-alt); color: var(--muted); font-size: 12px; cursor: pointer;
-}
-.reset-btn:hover { color: var(--text); border-color: var(--text); }
-.loc { word-break: break-word; }
-.loc .sub { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; }
-tr.detail-row td { background: var(--surface-alt); padding: 12px 16px; }
-.detail-grid {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 10px 18px; font-size: 12px;
-}
-.detail-grid dt { color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; }
-.detail-grid dd { margin: 2px 0 8px; word-break: break-word; }
-.remediation {
-  margin-top: 8px; padding: 8px 10px; border-left: 3px solid var(--accent);
-  background: var(--surface); border-radius: 0 4px 4px 0; font-size: 12px;
-}
-.actions { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.btn-sm {
-  font-size: 11px; padding: 3px 8px; border-radius: 4px; border: 1px solid var(--border);
-  background: var(--surface); color: var(--text); cursor: pointer;
-}
-.btn-sm:hover { border-color: var(--accent); color: var(--accent); }
-.pager {
-  padding: 10px 16px; display: flex; justify-content: space-between; align-items: center;
-  font-size: 12px; color: var(--muted); background: var(--surface-alt);
-}
-.empty { padding: 28px 16px; text-align: center; color: var(--muted); }
 @media print {
-  body { background: #fff; color: #000; font-size: 11px; }
-  .filters, .pager, .actions, .blast-card button { display: none !important; }
-  section { break-inside: avoid-page; }
+  .page { max-width: none; padding: 0; }
+}
+a { color: #1d4ed8; text-decoration: none; }
+a:hover { text-decoration: underline; }
+code, .mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  word-break: break-all;
+}
+
+/* Title block */
+.doc-header {
+  border-bottom: 2px solid #111827;
+  padding-bottom: 10px;
+  margin-bottom: 16px;
+}
+.doc-header h1 {
+  margin: 0 0 4px;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.doc-subtitle {
+  margin: 0;
+  color: #4b5563;
+  font-size: 12px;
+}
+.meta-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 12px 0 16px;
+  font-size: 12px;
+}
+.meta-table th, .meta-table td {
+  padding: 5px 8px;
+  border: 1px solid #d1d5db;
+  text-align: left;
+  vertical-align: top;
+}
+.meta-table th {
+  background: #f3f4f6;
+  color: #374151;
+  font-weight: 600;
+  width: 18%;
+  white-space: nowrap;
+}
+
+/* Summary band */
+.summary-grid {
+  display: table;
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 8px 0;
+  margin: 0 -8px 18px;
+}
+.summary-cell {
+  display: table-cell;
+  border: 1px solid #d1d5db;
+  border-top: 3px solid #374151;
+  padding: 8px 10px;
+  background: #f9fafb;
+  vertical-align: top;
+}
+.summary-cell.confirmed { border-top-color: #b91c1c; }
+.summary-cell.likely { border-top-color: #b45309; }
+.summary-cell.hygiene { border-top-color: #1d4ed8; }
+.summary-label { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.04em; color: #4b5563; font-weight: 600; }
+.summary-val { font-size: 22px; font-weight: 700; margin: 2px 0; line-height: 1.15; }
+.summary-cell.confirmed .summary-val { color: #991b1b; }
+.summary-cell.likely .summary-val { color: #92400e; }
+.summary-cell.hygiene .summary-val { color: #1e40af; }
+.summary-sub { font-size: 11px; color: #4b5563; }
+
+/* Table of contents */
+.toc {
+  margin: 0 0 18px;
+  padding: 8px 12px;
+  border: 1px solid #d1d5db;
+  background: #f9fafb;
+  font-size: 12px;
+}
+.toc strong { margin-right: 10px; color: #374151; }
+.toc a { margin-right: 14px; white-space: nowrap; }
+
+/* Section headings */
+h2 {
+  font-size: 15px;
+  font-weight: 700;
+  margin: 22px 0 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #9ca3af;
+  page-break-after: avoid;
+  break-after: avoid;
+}
+.section-note {
+  margin: 0 0 10px;
+  color: #4b5563;
+  font-size: 11.5px;
+  page-break-after: avoid;
+  break-after: avoid;
+}
+
+/* Data tables */
+table.data {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 14px;
+  font-size: 11.5px;
+}
+table.data thead { display: table-header-group; }
+table.data tr { page-break-inside: avoid; break-inside: avoid; }
+table.data th, table.data td {
+  padding: 5px 7px;
+  border: 1px solid #d1d5db;
+  text-align: left;
+  vertical-align: top;
+}
+table.data th {
+  background: #f3f4f6;
+  color: #1f2937;
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  font-weight: 700;
+}
+table.data tbody tr:nth-child(even) { background: #fafafa; }
+.num { text-align: right !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Severity labels (high-contrast + grayscale safe) */
+.sev {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  border: 1px solid #9ca3af;
+  white-space: nowrap;
+}
+.sev-CONFIRMED_SECRET { background: #fee2e2; color: #991b1b; border-color: #dc2626; }
+.sev-LIKELY_SECRET { background: #fef3c7; color: #92400e; border-color: #d97706; }
+.sev-HYGIENE { background: #dbeafe; color: #1e40af; border-color: #3b82f6; }
+.sev-status { background: #f3f4f6; color: #374151; border-color: #9ca3af; margin-left: 4px; }
+
+/* Finding blocks for Confirmed and Likely secrets */
+.finding {
+  border: 1px solid #d1d5db;
+  border-left: 4px solid #374151;
+  margin-bottom: 10px;
+  page-break-inside: avoid;
+  break-inside: avoid;
+}
+.finding.CONFIRMED_SECRET { border-left-color: #b91c1c; }
+.finding.LIKELY_SECRET { border-left-color: #b45309; }
+.finding-head {
+  background: #f9fafb;
+  border-bottom: 1px solid #e5e7eb;
+  padding: 6px 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.finding-title { font-weight: 700; font-size: 12px; }
+.finding-meta { font-size: 11px; color: #4b5563; white-space: nowrap; }
+.finding-body { padding: 7px 10px; }
+.finding-desc { margin: 0 0 6px; font-size: 12px; }
+.kv {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+  margin-bottom: 6px;
+}
+.kv th, .kv td {
+  padding: 3px 6px;
+  border-top: 1px solid #f0f2f5;
+  text-align: left;
+  vertical-align: top;
+}
+.kv th {
+  width: 15%;
+  color: #4b5563;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.remediation {
+  margin: 4px 0 0;
+  padding: 5px 8px;
+  background: #f8fafc;
+  border-left: 3px solid #1d4ed8;
+  font-size: 11.5px;
+}
+.page-break { page-break-before: always; break-before: page; }
+.doc-footer {
+  margin-top: 24px;
+  padding-top: 10px;
+  border-top: 1px solid #d1d5db;
+  color: #4b5563;
+  font-size: 11px;
 }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <div>
-      <h1>aap-leaks Security &amp; <code>no_log</code> Report</h1>
-      <div class="meta">
-        <span>Generated: <strong class="mono">{{.GeneratedAt}}</strong></span>
-        <span>Version: <strong class="mono">{{.Version}}</strong></span>
-        {{if .Stats.ScannedEvents}}<span>Events: <strong>{{.Stats.ScannedEvents}}</strong> ({{.Stats.CensoredEvents}} censored)</span>{{end}}
-        {{if .Stats.ScannedJobs}}<span>Jobs: <strong>{{.Stats.ScannedJobs}}</strong></span>{{end}}
-        {{if .Stats.ScannedTemplates}}<span>Templates: <strong>{{.Stats.ScannedTemplates}}</strong></span>{{end}}
-        {{if .Stats.ScannedTasks}}<span>Static tasks: <strong>{{.Stats.ScannedTasks}}</strong> ({{.Stats.ScannedFiles}} files)</span>{{end}}
-      </div>
-    </div>
-    <div class="meta">
-      <span>Redacted output — zero raw secrets stored</span>
-    </div>
-  </header>
+<div class="page">
 
-  <div class="kpis">
-    <div class="kpi confirmed">
-      <div class="label">Confirmed Secrets</div>
-      <div class="val">{{.ConfirmedCount}}</div>
-      <div class="sub">Rotate credential + fix task / artifact</div>
+  <div class="doc-header">
+    <h1>{{.Title}}</h1>
+    <p class="doc-subtitle">Automated secret exposure and <code>no_log</code> hygiene audit generated by <code>aap-leaks</code> ({{.Version}}). All matched values are 100% redacted; only lengths, entropy, and keyed fingerprints are retained.</p>
+  </div>
+
+  <table class="meta-table">
+    <tbody>
+      <tr>
+        <th>Generated</th>
+        <td class="mono">{{.GeneratedAt}}</td>
+        <th>Deduplicated Findings</th>
+        <td><strong>{{.Stats.DedupedFindings}}</strong> ({{.Stats.RawFindings}} raw{{if .Stats.Suppressed}}, {{.Stats.Suppressed}} suppressed by baseline{{end}})</td>
+      </tr>
+      <tr>
+        <th>Runtime Scope</th>
+        <td>{{if .Stats.ScannedEvents}}{{.Stats.ScannedEvents}} events ({{.Stats.CensoredEvents}} censored){{else}}—{{end}}{{if .Stats.ScannedJobs}}, {{.Stats.ScannedJobs}} jobs{{end}}</td>
+        <th>Templates / Static</th>
+        <td>{{if .Stats.ScannedTemplates}}{{.Stats.ScannedTemplates}} templates{{else}}—{{end}}{{if .Stats.ScannedTasks}} · {{.Stats.ScannedTasks}} tasks ({{.Stats.ScannedFiles}} files){{end}}</td>
+      </tr>
+      {{if or .AAPUIURL .Diff}}
+      <tr>
+        <th>AAP Controller UI</th>
+        <td class="mono">{{if .AAPUIURL}}<a href="{{.AAPUIURL}}">{{.AAPUIURL}}</a>{{else}}—{{end}}</td>
+        <th>Baseline Delta</th>
+        <td>{{if .Diff}}<strong>+{{.Diff.NewCount}}</strong> new · {{.Diff.OpenCount}} open · <strong>-{{.Diff.ResolvedCount}}</strong> resolved{{else}}—{{end}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+
+  <div class="summary-grid">
+    <div class="summary-cell confirmed">
+      <div class="summary-label">Confirmed Secrets</div>
+      <div class="summary-val">{{.ConfirmedCount}}</div>
+      <div class="summary-sub">Rotate credential + fix task/artifact</div>
     </div>
-    <div class="kpi likely">
-      <div class="label">Likely Secrets</div>
-      <div class="val">{{.LikelyCount}}</div>
-      <div class="sub">Verify exposure + add <code>no_log: true</code></div>
+    <div class="summary-cell likely">
+      <div class="summary-label">Likely Secrets</div>
+      <div class="summary-val">{{.LikelyCount}}</div>
+      <div class="summary-sub">Verify value + add <code>no_log: true</code></div>
     </div>
-    <div class="kpi hygiene">
-      <div class="label">Hygiene &amp; Posture</div>
-      <div class="val">{{.HygieneCount}}</div>
-      <div class="sub">Static <code>no_log</code>, surveys, diff/verbosity</div>
+    <div class="summary-cell hygiene">
+      <div class="summary-label">Hygiene &amp; Posture</div>
+      <div class="summary-val">{{.HygieneCount}}</div>
+      <div class="summary-sub">Static <code>no_log</code>, surveys, diff/verbosity</div>
     </div>
-    <div class="kpi">
-      <div class="label"><code>no_log</code> Coverage</div>
-      <div class="val">{{.NoLogPct}}</div>
-      <div class="sub">{{.NoLogBasis}}</div>
+    <div class="summary-cell">
+      <div class="summary-label"><code>no_log</code> Coverage</div>
+      <div class="summary-val">{{.NoLogPct}}</div>
+      <div class="summary-sub">{{.NoLogBasis}}</div>
     </div>
-    {{if .Diff}}
-    <div class="kpi">
-      <div class="label">Baseline Delta</div>
-      <div class="val">+{{.Diff.NewCount}} / -{{.Diff.ResolvedCount}}</div>
-      <div class="sub">{{.Diff.NewCount}} new · {{.Diff.OpenCount}} open · {{.Diff.ResolvedCount}} resolved</div>
-    </div>
-    {{end}}
+  </div>
+
+  <div class="toc">
+    <strong>Contents:</strong>
+    {{if .BlastRadius}}<a href="#blast-radius">1. Blast Radius ({{len .BlastRadius}})</a>{{end}}
+    {{if .OrgScorecard}}<a href="#scorecard">Organization Scorecard ({{len .OrgScorecard}})</a>{{end}}
+    {{if .Confirmed}}<a href="#confirmed">Confirmed Secrets ({{.ConfirmedCount}})</a>{{end}}
+    {{if .Likely}}<a href="#likely">Likely Secrets ({{.LikelyCount}})</a>{{end}}
+    {{if .Hygiene}}<a href="#hygiene">Hygiene &amp; Posture ({{.HygieneCount}})</a>{{end}}
   </div>
 
   {{if .BlastRadius}}
-  <section>
-    <div class="sec-head">
-      <h2>Secret Propagation / Blast Radius</h2>
-      <span class="hint">Single redacted secret fingerprints observed across multiple templates, orgs, or surfaces</span>
-    </div>
-    <div class="blast-grid">
+  <h2 id="blast-radius">Secret Propagation / Blast Radius</h2>
+  <p class="section-note">Distinct redacted secret fingerprints observed across multiple job templates, organizations, or surfaces (for example, credentials exported via <code>set_stats</code> into downstream workflow <code>extra_vars</code>).</p>
+  <table class="data">
+    <thead>
+      <tr>
+        <th>Severity</th>
+        <th>Rule</th>
+        <th>Fingerprint</th>
+        <th>Organizations</th>
+        <th>Job Templates</th>
+        <th>Surfaces</th>
+        <th class="num">Signal</th>
+        <th class="num">Occ</th>
+      </tr>
+    </thead>
+    <tbody>
       {{range .BlastRadius}}
-      <div class="blast-card">
-        <div class="top">
-          <span><span class="badge {{.Severity}}">{{.Severity}}</span> <code class="mono">{{.RuleID}}</code></span>
-          <strong class="mono">{{.TotalOccurrences}} occ</strong>
-        </div>
-        <div class="detail">Fingerprint: <code class="mono">{{.Fingerprint}}</code>{{if .SecretLength}} · len={{.SecretLength}}{{end}}{{if .Entropy}} · ent={{printf "%.2f" .Entropy}}{{end}}</div>
-        {{if .Organizations}}<div class="detail"><strong>Orgs ({{len .Organizations}}):</strong> {{range $i, $o := .Organizations}}{{if $i}}, {{end}}<code>{{$o}}</code>{{end}}</div>{{end}}
-        {{if .JobTemplates}}<div class="detail"><strong>Templates ({{len .JobTemplates}}):</strong> {{range $i, $j := .JobTemplates}}{{if $i}}, {{end}}<code>{{$j}}</code>{{end}}</div>{{end}}
-        {{if .Surfaces}}<div class="detail"><strong>Surfaces:</strong> {{range $i, $s := .Surfaces}}{{if $i}}, {{end}}<code>{{$s}}</code>{{end}}</div>{{end}}
-        <button type="button" data-fp="{{.Fingerprint}}" class="fp-filter-btn">Filter findings by this secret</button>
-      </div>
+      <tr>
+        <td><span class="sev sev-{{.Severity}}">{{.Severity}}</span></td>
+        <td class="mono">{{.RuleID}}</td>
+        <td class="mono">{{shortFP .Fingerprint}}</td>
+        <td class="mono">{{join .Organizations ", "}}</td>
+        <td class="mono">{{join .JobTemplates ", "}}</td>
+        <td class="mono">{{join .Surfaces ", "}}</td>
+        <td class="num mono">{{if .SecretLength}}len={{.SecretLength}}{{end}}{{if .Entropy}} e={{printf "%.2f" .Entropy}}{{end}}</td>
+        <td class="num"><strong>{{.TotalOccurrences}}</strong></td>
+      </tr>
       {{end}}
-    </div>
-  </section>
+    </tbody>
+  </table>
   {{end}}
 
   {{if .OrgScorecard}}
-  <section>
-    <div class="sec-head">
-      <h2>Organization Scorecard</h2>
-      <span class="hint">Click any row to filter findings below</span>
-    </div>
-    <table>
-      <thead>
-        <tr>
-          <th>Organization / Scope</th>
-          <th class="num">Confirmed</th>
-          <th class="num">Likely</th>
-          <th class="num">Hygiene</th>
-          <th class="num">Findings</th>
-          <th class="num">Occurrences</th>
-          <th>Top Surface</th>
-        </tr>
-      </thead>
-      <tbody id="org-tbody">
-        {{range .OrgScorecard}}
-        <tr class="clickable org-row" data-org="{{.Organization}}">
-          <td><code class="mono">{{.Organization}}</code></td>
-          <td class="num">{{if .Confirmed}}<strong style="color:var(--confirmed-fg)">{{.Confirmed}}</strong>{{else}}0{{end}}</td>
-          <td class="num">{{if .Likely}}<strong style="color:var(--likely-fg)">{{.Likely}}</strong>{{else}}0{{end}}</td>
-          <td class="num">{{.Hygiene}}</td>
-          <td class="num"><strong>{{.Total}}</strong></td>
-          <td class="num">{{.Occurrences}}</td>
-          <td><code class="mono">{{.TopSurface}}</code></td>
-        </tr>
-        {{end}}
-      </tbody>
-    </table>
-  </section>
+  <h2 id="scorecard">Organization Scorecard</h2>
+  <table class="data">
+    <thead>
+      <tr>
+        <th>Organization / Scope</th>
+        <th class="num">Confirmed</th>
+        <th class="num">Likely</th>
+        <th class="num">Hygiene</th>
+        <th class="num">Total Findings</th>
+        <th class="num">Occurrences</th>
+        <th>Primary Surface</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .OrgScorecard}}
+      <tr>
+        <td class="mono"><strong>{{.Organization}}</strong></td>
+        <td class="num">{{if .Confirmed}}<strong style="color:#991b1b">{{.Confirmed}}</strong>{{else}}0{{end}}</td>
+        <td class="num">{{if .Likely}}<strong style="color:#92400e">{{.Likely}}</strong>{{else}}0{{end}}</td>
+        <td class="num">{{.Hygiene}}</td>
+        <td class="num"><strong>{{.Total}}</strong></td>
+        <td class="num">{{.Occurrences}}</td>
+        <td class="mono">{{.TopSurface}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
   {{end}}
 
-  <section>
-    <div class="sec-head">
-      <h2>Findings (<span id="shown-count">0</span>)</h2>
-      <span class="hint">Click a finding row to inspect redacted metadata and remediation</span>
+  {{if .Confirmed}}
+  <h2 id="confirmed" class="page-break">Confirmed Secrets ({{.ConfirmedCount}})</h2>
+  <p class="section-note">Deterministic token, private key, JWT, or authentication header matches. Rotate affected credentials immediately, purge exposed logs where applicable, and remediate the source task or artifact.</p>
+  {{range $i, $f := .Confirmed}}
+  <div class="finding {{$f.Severity}}">
+    <div class="finding-head">
+      <span class="finding-title">
+        #{{add $i 1}} &nbsp;<span class="sev sev-{{$f.Severity}}">{{$f.Severity}}</span>
+        {{if $f.BaselineStatus}}<span class="sev sev-status">{{$f.BaselineStatus}}</span>{{end}}
+        &nbsp;<code>{{$f.RuleID}}</code>{{if $f.RelatedRules}} <span style="font-weight:400;color:#4b5563">(+ {{join $f.RelatedRules ", "}})</span>{{end}}
+      </span>
+      <span class="finding-meta"><strong>{{findingOrg $f}}</strong>{{if $f.JobTemplate}} / <code>{{$f.JobTemplate}}</code>{{end}} · {{$f.Occurrences}} occ</span>
     </div>
-    <div class="filters">
-      <button type="button" class="pill active" data-sev="ALL">All</button>
-      <button type="button" class="pill" data-sev="CONFIRMED_SECRET">Confirmed</button>
-      <button type="button" class="pill" data-sev="LIKELY_SECRET">Likely</button>
-      <button type="button" class="pill" data-sev="HYGIENE">Hygiene</button>
-      <select id="f-surface"><option value="">All surfaces</option></select>
-      <select id="f-org"><option value="">All orgs</option></select>
-      <select id="f-rule"><option value="">All rules</option></select>
-      <input type="search" id="f-search" placeholder="Search task, path, template, json_path, fingerprint...">
-      <button type="button" class="reset-btn" id="f-reset">Reset</button>
+    <div class="finding-body">
+      <p class="finding-desc">{{$f.Description}}</p>
+      <table class="kv">
+        <tbody>
+          <tr>
+            <th>Surface</th>
+            <td class="mono">{{$f.Surface}}{{if $f.TaskAction}} · action={{$f.TaskAction}}{{end}}</td>
+          </tr>
+          {{if $f.Task}}
+          <tr>
+            <th>Task</th>
+            <td>{{$f.Task}}</td>
+          </tr>
+          {{end}}
+          <tr>
+            <th>Location</th>
+            <td class="mono">{{if $f.SourceURL}}<a href="{{$f.SourceURL}}">{{findingLoc $f}}</a>{{else}}{{findingLoc $f}}{{end}}{{if and $f.JSONPath (ne $f.JSONPath (findingLoc $f))}}<br>field: {{$f.JSONPath}}{{end}}</td>
+          </tr>
+          {{if or $f.SecretLength $f.RedactedMatch}}
+          <tr>
+            <th>Signal</th>
+            <td class="mono">{{if $f.SecretLength}}len={{$f.SecretLength}}{{end}}{{if $f.Entropy}} · entropy={{printf "%.2f" $f.Entropy}}{{end}}{{if $f.Encodings}} · encodings={{join $f.Encodings ","}}{{end}}{{if $f.RedactedMatch}} · match={{$f.RedactedMatch}}{{end}}</td>
+          </tr>
+          {{end}}
+          {{if $f.SampleJobIDs}}
+          <tr>
+            <th>Sample Jobs</th>
+            <td class="mono">{{range $j, $id := $f.SampleJobIDs}}{{if $j}}, {{end}}{{if $.AAPUIURL}}<a href="{{$.AAPUIURL}}/#/jobs/playbook/{{$id}}/output">#{{$id}}</a>{{else}}#{{$id}}{{end}}{{end}}{{if $f.LastSeen}} · last seen {{$f.LastSeen}}{{end}}</td>
+          </tr>
+          {{end}}
+          <tr>
+            <th>Identifiers</th>
+            <td class="mono">dedup={{$f.DedupKey}}{{if $f.Fingerprints}} · fp={{shortFP (index $f.Fingerprints 0)}}{{end}}</td>
+          </tr>
+        </tbody>
+      </table>
+      {{if $f.Remediation}}
+      <div class="remediation"><strong>Remediation:</strong> {{$f.Remediation}}</div>
+      {{end}}
     </div>
-    <table>
-      <thead>
-        <tr>
-          <th>Severity</th>
-          <th>Rule</th>
-          <th>Org / Template</th>
-          <th>Surface</th>
-          <th>Location</th>
-          <th class="num">Occ</th>
-        </tr>
-      </thead>
-      <tbody id="findings-tbody"></tbody>
-    </table>
-    <div class="pager" id="pager">
-      <span id="pager-info"></span>
-      <div>
-        <button type="button" class="btn-sm" id="prev-page">Prev</button>
-        <button type="button" class="btn-sm" id="next-page">Next</button>
-      </div>
+  </div>
+  {{end}}
+  {{end}}
+
+  {{if .Likely}}
+  <h2 id="likely"{{if .Confirmed}} class="page-break"{{end}}>Likely Secrets ({{.LikelyCount}})</h2>
+  <p class="section-note">High-entropy values under secret-named fields, generic secret patterns, or static <code>debug</code>/<code>set_stats</code> references to tainted variables. Verify whether real credentials are exposed and apply <code>no_log: true</code>.</p>
+  {{range $i, $f := .Likely}}
+  <div class="finding {{$f.Severity}}">
+    <div class="finding-head">
+      <span class="finding-title">
+        #{{add $i 1}} &nbsp;<span class="sev sev-{{$f.Severity}}">{{$f.Severity}}</span>
+        {{if $f.BaselineStatus}}<span class="sev sev-status">{{$f.BaselineStatus}}</span>{{end}}
+        &nbsp;<code>{{$f.RuleID}}</code>{{if $f.RelatedRules}} <span style="font-weight:400;color:#4b5563">(+ {{join $f.RelatedRules ", "}})</span>{{end}}
+      </span>
+      <span class="finding-meta"><strong>{{findingOrg $f}}</strong>{{if $f.JobTemplate}} / <code>{{$f.JobTemplate}}</code>{{end}} · {{$f.Occurrences}} occ</span>
     </div>
-  </section>
+    <div class="finding-body">
+      <p class="finding-desc">{{$f.Description}}</p>
+      <table class="kv">
+        <tbody>
+          <tr>
+            <th>Surface</th>
+            <td class="mono">{{$f.Surface}}{{if $f.TaskAction}} · action={{$f.TaskAction}}{{end}}</td>
+          </tr>
+          {{if $f.Task}}
+          <tr>
+            <th>Task</th>
+            <td>{{$f.Task}}</td>
+          </tr>
+          {{end}}
+          <tr>
+            <th>Location</th>
+            <td class="mono">{{if $f.SourceURL}}<a href="{{$f.SourceURL}}">{{findingLoc $f}}</a>{{else}}{{findingLoc $f}}{{end}}{{if and $f.JSONPath (ne $f.JSONPath (findingLoc $f))}}<br>field: {{$f.JSONPath}}{{end}}</td>
+          </tr>
+          {{if or $f.SecretLength $f.RedactedMatch}}
+          <tr>
+            <th>Signal</th>
+            <td class="mono">{{if $f.SecretLength}}len={{$f.SecretLength}}{{end}}{{if $f.Entropy}} · entropy={{printf "%.2f" $f.Entropy}}{{end}}{{if $f.RedactedMatch}} · match={{$f.RedactedMatch}}{{end}}</td>
+          </tr>
+          {{end}}
+          {{if $f.SampleJobIDs}}
+          <tr>
+            <th>Sample Jobs</th>
+            <td class="mono">{{range $j, $id := $f.SampleJobIDs}}{{if $j}}, {{end}}{{if $.AAPUIURL}}<a href="{{$.AAPUIURL}}/#/jobs/playbook/{{$id}}/output">#{{$id}}</a>{{else}}#{{$id}}{{end}}{{end}}</td>
+          </tr>
+          {{end}}
+          <tr>
+            <th>Identifiers</th>
+            <td class="mono">dedup={{$f.DedupKey}}{{if $f.Fingerprints}} · fp={{shortFP (index $f.Fingerprints 0)}}{{end}}</td>
+          </tr>
+        </tbody>
+      </table>
+      {{if $f.Remediation}}
+      <div class="remediation"><strong>Remediation:</strong> {{$f.Remediation}}</div>
+      {{end}}
+    </div>
+  </div>
+  {{end}}
+  {{end}}
+
+  {{if .Hygiene}}
+  <h2 id="hygiene"{{if or .Confirmed .Likely}} class="page-break"{{end}}>Hygiene &amp; Posture Findings ({{.HygieneCount}})</h2>
+  <p class="section-note">Preventive findings: static tasks missing <code>no_log: true</code>, unsafe dynamic <code>no_log</code> defaults, non-password survey secrets, and templates combining <code>diff_mode</code> or high verbosity with attached credentials.</p>
+  <table class="data">
+    <thead>
+      <tr>
+        <th>Rule</th>
+        <th>Org / Target</th>
+        <th>Surface</th>
+        <th>Location</th>
+        <th>Task / Detail</th>
+        <th class="num">Occ</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .Hygiene}}
+      <tr>
+        <td class="mono">{{.RuleID}}</td>
+        <td class="mono">{{findingOrg .}}{{if .JobTemplate}}<br>{{.JobTemplate}}{{end}}</td>
+        <td class="mono">{{.Surface}}</td>
+        <td class="mono">{{if .SourceURL}}<a href="{{.SourceURL}}">{{findingLoc .}}</a>{{else}}{{findingLoc .}}{{end}}</td>
+        <td>{{if .Task}}<strong>{{.Task}}</strong><br>{{end}}{{.Description}}</td>
+        <td class="num">{{.Occurrences}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+  {{end}}
+
+  {{if and (not .Confirmed) (not .Likely) (not .Hygiene)}}
+  <h2>Result</h2>
+  <p>No secret exposures or <code>no_log</code> hygiene issues were detected in the scanned scope.</p>
+  {{end}}
+
+  <div class="doc-footer">
+    <strong>Methodology &amp; Safety Notice:</strong> This report was produced by <code>aap-leaks</code> ({{.Version}}) using read-only inspection. All secret matches are 100% redacted prior to serialization; deduplication uses task-location hashes (<code>dedup</code>) and secret correlation uses one-way cryptographic digests (<code>fp</code>). Severity tiers: <code>CONFIRMED_SECRET</code> (deterministic token/key/JWT/auth-header match), <code>LIKELY_SECRET</code> (structured secret-field or tainted debug/artifact reference), <code>HYGIENE</code> (preventive <code>no_log</code> and template posture controls).
+  </div>
+
 </div>
-
-<script id="report-data" type="application/json">{{.ReportJSON}}</script>
-<script>
-(() => {
-  const report = JSON.parse(document.getElementById("report-data").textContent || "{}");
-  const findings = Array.isArray(report.findings) ? report.findings : [];
-  const uiURL = (report.aap_ui_url || "").replace(/\/+$/, "");
-
-  const state = { sev: "ALL", surface: "", org: "", rule: "", q: "", fp: "", page: 0, pageSize: 100 };
-  const expanded = new Set();
-
-  const $tbody = document.getElementById("findings-tbody");
-  const $shown = document.getElementById("shown-count");
-  const $surface = document.getElementById("f-surface");
-  const $org = document.getElementById("f-org");
-  const $rule = document.getElementById("f-rule");
-  const $search = document.getElementById("f-search");
-  const $pagerInfo = document.getElementById("pager-info");
-  const $prev = document.getElementById("prev-page");
-  const $next = document.getElementById("next-page");
-
-  function orgOf(f) {
-    if (f.organization) return f.organization;
-    if (f.file) return f.file.split("/")[0];
-    return "(unassigned)";
-  }
-
-  function populateSelect(el, values) {
-    [...new Set(values.filter(Boolean))].sort().forEach(v => {
-      const opt = document.createElement("option");
-      opt.value = v;
-      opt.textContent = v;
-      el.appendChild(opt);
-    });
-  }
-  populateSelect($surface, findings.map(f => f.surface));
-  populateSelect($org, findings.map(orgOf));
-  populateSelect($rule, findings.map(f => f.rule_id));
-
-  function esc(s) {
-    return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
-  }
-
-  function loadHash() {
-    const h = location.hash.replace(/^#/, "");
-    if (!h) return;
-    const params = new URLSearchParams(h);
-    if (params.get("sev")) state.sev = params.get("sev");
-    if (params.get("surface")) state.surface = params.get("surface");
-    if (params.get("org")) state.org = params.get("org");
-    if (params.get("rule")) state.rule = params.get("rule");
-    if (params.get("q")) state.q = params.get("q");
-    if (params.get("fp")) state.fp = params.get("fp");
-    syncControls();
-  }
-
-  function saveHash() {
-    const p = new URLSearchParams();
-    if (state.sev !== "ALL") p.set("sev", state.sev);
-    if (state.surface) p.set("surface", state.surface);
-    if (state.org) p.set("org", state.org);
-    if (state.rule) p.set("rule", state.rule);
-    if (state.q) p.set("q", state.q);
-    if (state.fp) p.set("fp", state.fp);
-    const s = p.toString();
-    history.replaceState(null, "", s ? "#" + s : location.pathname + location.search);
-  }
-
-  function syncControls() {
-    document.querySelectorAll(".pill[data-sev]").forEach(btn => {
-      btn.classList.toggle("active", btn.dataset.sev === state.sev);
-    });
-    $surface.value = state.surface;
-    $org.value = state.org;
-    $rule.value = state.rule;
-    $search.value = state.q;
-  }
-
-  function filtered() {
-    const q = state.q.trim().toLowerCase();
-    return findings.filter(f => {
-      if (state.sev !== "ALL" && f.severity !== state.sev) return false;
-      if (state.surface && f.surface !== state.surface) return false;
-      if (state.org && orgOf(f) !== state.org) return false;
-      if (state.rule && f.rule_id !== state.rule) return false;
-      if (state.fp) {
-        const fps = f.secret_fingerprints || (f.fingerprint ? [f.fingerprint] : []);
-        if (!fps.includes(state.fp)) return false;
-      }
-      if (q) {
-        const hay = [
-          f.rule_id, f.organization, f.job_template, f.project, f.playbook,
-          f.task, f.task_action, f.task_path, f.file, f.json_path,
-          f.description, f.dedup_key, ...(f.secret_fingerprints || [])
-        ].join(" ").toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-  }
-
-  function renderDetail(f) {
-    const fps = f.secret_fingerprints || (f.fingerprint ? [f.fingerprint] : []);
-    const jobs = (f.sample_job_ids || []).map(id =>
-      uiURL
-        ? `<a href="${esc(uiURL)}/#/jobs/playbook/${id}/output" target="_blank" rel="noopener">#${id}</a>`
-        : `<code class="mono">#${id}</code>`
-    ).join(", ");
-    const related = (f.related_rules || []).map(r => `<code class="mono">${esc(r)}</code>`).join(", ");
-    const encs = (f.encodings || []).join(", ");
-    const allowSnippet = f.surface === "playbook.static"
-      ? `# aap-leaks:allow reason="verified non-secret"`
-      : f.dedup_key;
-
-    return `<tr class="detail-row"><td colspan="6">
-      <div><strong>${esc(f.description)}</strong></div>
-      ${f.remediation ? `<div class="remediation"><strong>Remediation:</strong> ${esc(f.remediation)}</div>` : ""}
-      <dl class="detail-grid" style="margin-top:10px">
-        ${f.task ? `<div><dt>Task</dt><dd>${esc(f.task)} ${f.task_action ? `(<code class="mono">${esc(f.task_action)}</code>)` : ""}</dd></div>` : ""}
-        ${f.json_path ? `<div><dt>Field Path</dt><dd><code class="mono">${esc(f.json_path)}</code></dd></div>` : ""}
-        ${f.redacted_match ? `<div><dt>Redacted Match</dt><dd><code class="mono">${esc(f.redacted_match)}</code></dd></div>` : ""}
-        ${f.secret_length ? `<div><dt>Signal</dt><dd>len=${f.secret_length}${f.entropy ? ` · entropy=${Number(f.entropy).toFixed(2)}` : ""}${encs ? ` · encodings=${esc(encs)}` : ""}</dd></div>` : ""}
-        ${jobs ? `<div><dt>Sample Jobs</dt><dd>${jobs}</dd></div>` : ""}
-        ${fps.length ? `<div><dt>Secret Fingerprint(s)</dt><dd>${fps.map(x => `<code class="mono">${esc(x)}</code>`).join("<br>")}</dd></div>` : ""}
-        ${related ? `<div><dt>Coalesced Rules</dt><dd>${related}</dd></div>` : ""}
-        ${f.first_seen || f.last_seen ? `<div><dt>Observed</dt><dd class="mono">${esc(f.first_seen || "-")} → ${esc(f.last_seen || "-")}</dd></div>` : ""}
-        <div><dt>Dedup Key</dt><dd><code class="mono">${esc(f.dedup_key)}</code></dd></div>
-      </dl>
-      <div class="actions">
-        ${f.source_url ? `<a class="btn-sm" href="${esc(f.source_url)}" target="_blank" rel="noopener">Open in SCM</a>` : ""}
-        ${fps.length ? `<button type="button" class="btn-sm filter-same-fp" data-fp="${esc(fps[0])}">Filter by secret fingerprint</button>` : ""}
-        <button type="button" class="btn-sm copy-btn" data-copy="${esc(allowSnippet)}">Copy ${f.surface === "playbook.static" ? "allow comment" : "dedup key"}</button>
-      </div>
-    </td></tr>`;
-  }
-
-  function render() {
-    saveHash();
-    const list = filtered();
-    $shown.textContent = state.fp ? `${list.length} (filtered by secret)` : String(list.length);
-    const totalPages = Math.max(1, Math.ceil(list.length / state.pageSize));
-    if (state.page >= totalPages) state.page = totalPages - 1;
-    const start = state.page * state.pageSize;
-    const slice = list.slice(start, start + state.pageSize);
-
-    if (slice.length === 0) {
-      $tbody.innerHTML = `<tr><td colspan="6" class="empty">No findings match the current filters.</td></tr>`;
-    } else {
-      const rows = [];
-      for (const f of slice) {
-        const target = f.job_template ? `${orgOf(f)} / ${f.job_template}` : orgOf(f);
-        const primaryLoc = f.task_path || (f.file ? (f.line ? `${f.file}:${f.line}` : f.file) : (f.json_path || "-"));
-        const locHTML = f.source_url
-          ? `<a href="${esc(f.source_url)}" target="_blank" rel="noopener" class="mono" onclick="event.stopPropagation()">${esc(primaryLoc)}</a>`
-          : `<code class="mono">${esc(primaryLoc)}</code>`;
-        const subLoc = (f.json_path && f.json_path !== primaryLoc)
-          ? `<span class="sub mono">${esc(f.json_path)}</span>`
-          : (f.task ? `<span class="sub">${esc(f.task)}</span>` : "");
-        const statusBadge = f.baseline_status ? ` <span class="badge ${esc(f.baseline_status)}">${esc(f.baseline_status)}</span>` : "";
-        const relCount = (f.related_rules && f.related_rules.length) ? ` <span class="sub">+${f.related_rules.length} rule</span>` : "";
-
-        rows.push(`<tr class="clickable finding-row" data-key="${esc(f.dedup_key)}">
-          <td><span class="badge ${esc(f.severity)}">${esc(f.severity)}</span>${statusBadge}</td>
-          <td><code class="mono">${esc(f.rule_id)}</code>${relCount}</td>
-          <td><code class="mono">${esc(target)}</code></td>
-          <td><code class="mono">${esc(f.surface)}</code></td>
-          <td class="loc">${locHTML}${subLoc}</td>
-          <td class="num mono">${f.occurrences || 1}</td>
-        </tr>`);
-        if (expanded.has(f.dedup_key)) {
-          rows.push(renderDetail(f));
-        }
-      }
-      $tbody.innerHTML = rows.join("");
-    }
-
-    $pagerInfo.textContent = list.length
-      ? `Showing ${start + 1}–${Math.min(start + state.pageSize, list.length)} of ${list.length} (page ${state.page + 1}/${totalPages})`
-      : "0 findings";
-    $prev.disabled = state.page <= 0;
-    $next.disabled = state.page >= totalPages - 1;
-  }
-
-  document.querySelectorAll(".pill[data-sev]").forEach(btn => {
-    btn.addEventListener("click", () => { state.sev = btn.dataset.sev; state.page = 0; syncControls(); render(); });
-  });
-  $surface.addEventListener("change", () => { state.surface = $surface.value; state.page = 0; render(); });
-  $org.addEventListener("change", () => { state.org = $org.value; state.page = 0; render(); });
-  $rule.addEventListener("change", () => { state.rule = $rule.value; state.page = 0; render(); });
-  $search.addEventListener("input", () => { state.q = $search.value; state.page = 0; render(); });
-  document.getElementById("f-reset").addEventListener("click", () => {
-    state.sev = "ALL"; state.surface = ""; state.org = ""; state.rule = ""; state.q = ""; state.fp = ""; state.page = 0;
-    syncControls(); render();
-  });
-  $prev.addEventListener("click", () => { if (state.page > 0) { state.page--; render(); } });
-  $next.addEventListener("click", () => { state.page++; render(); });
-
-  document.querySelectorAll(".org-row").forEach(row => {
-    row.addEventListener("click", () => {
-      state.org = row.dataset.org; state.page = 0; syncControls(); render();
-      $tbody.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    });
-  });
-  document.querySelectorAll(".fp-filter-btn").forEach(btn => {
-    btn.addEventListener("click", () => {
-      state.fp = btn.dataset.fp; state.sev = "ALL"; state.page = 0; syncControls(); render();
-      $tbody.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    });
-  });
-
-  $tbody.addEventListener("click", e => {
-    const copyBtn = e.target.closest(".copy-btn");
-    if (copyBtn) {
-      e.stopPropagation();
-      navigator.clipboard?.writeText(copyBtn.dataset.copy || "");
-      copyBtn.textContent = "Copied";
-      setTimeout(() => render(), 900);
-      return;
-    }
-    const fpBtn = e.target.closest(".filter-same-fp");
-    if (fpBtn) {
-      e.stopPropagation();
-      state.fp = fpBtn.dataset.fp; state.page = 0; render();
-      return;
-    }
-    const row = e.target.closest(".finding-row");
-    if (!row) return;
-    const k = row.dataset.key;
-    if (expanded.has(k)) expanded.delete(k); else expanded.add(k);
-    render();
-  });
-
-  loadHash();
-  render();
-})();
-</script>
 </body>
 </html>

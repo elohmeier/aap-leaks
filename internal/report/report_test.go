@@ -134,6 +134,9 @@ func TestAggregatorCoalescingBlastRadiusAndFormats(t *testing.T) {
 			if !strings.Contains(out, "Secret Propagation / Blast Radius") || !strings.Contains(out, "Organization Scorecard") {
 				t.Errorf("HTML missing expected sections")
 			}
+			if strings.Contains(out, "<script") {
+				t.Errorf("HTML report must stay static with zero <script> tags")
+			}
 			if strings.Contains(out, "<script>alert(1)</script>") {
 				t.Errorf("unescaped script tag found in HTML output")
 			}

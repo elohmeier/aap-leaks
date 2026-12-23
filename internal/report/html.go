@@ -2,10 +2,10 @@ package report
 
 import (
 	"embed"
-	"encoding/json"
 	"fmt"
 	"html/template"
 	"io"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -13,7 +13,17 @@ import (
 //go:embed templates/report.html.tmpl
 var htmlTemplateFS embed.FS
 
-var htmlReportTmpl = template.Must(template.ParseFS(htmlTemplateFS, "templates/report.html.tmpl"))
+var htmlReportTmpl = template.Must(
+	template.New("report.html.tmpl").
+		Funcs(template.FuncMap{
+			"join":       strings.Join,
+			"shortFP":    shortFingerprint,
+			"findingOrg": findingOrgLabel,
+			"findingLoc": findingLocationLabel,
+			"add":        func(a, b int) int { return a + b },
+		}).
+		ParseFS(htmlTemplateFS, "templates/report.html.tmpl"),
+)
 
 type htmlTemplateData struct {
 	Title          string
@@ -29,19 +39,21 @@ type htmlTemplateData struct {
 	Diff           *BaselineDiff
 	BlastRadius    []SecretCluster
 	OrgScorecard   []OrgSummary
-	ReportJSON     template.JS
+	Confirmed      []Finding
+	Likely         []Finding
+	Hygiene        []Finding
 }
 
 func writeHTML(w io.Writer, rep Report) error {
-	var confirmed, likely, hygiene int
+	var confirmed, likely, hygiene []Finding
 	for _, f := range rep.Findings {
 		switch f.Severity {
 		case SeverityConfirmed:
-			confirmed++
+			confirmed = append(confirmed, f)
 		case SeverityLikely:
-			likely++
+			likely = append(likely, f)
 		default:
-			hygiene++
+			hygiene = append(hygiene, f)
 		}
 	}
 
@@ -54,38 +66,64 @@ func writeHTML(w io.Writer, rep Report) error {
 	} else if rep.Stats.ScannedTasks > 0 {
 		pct := 100.0 * float64(rep.Stats.NoLogTasks) / float64(rep.Stats.ScannedTasks)
 		noLogPct = fmt.Sprintf("%.1f%%", pct)
-		noLogBasis = fmt.Sprintf("%d / %d tasks have no_log", rep.Stats.NoLogTasks, rep.Stats.ScannedTasks)
+		noLogBasis = fmt.Sprintf("%d / %d tasks with no_log", rep.Stats.NoLogTasks, rep.Stats.ScannedTasks)
 	}
 
-	rawJSON, err := json.Marshal(rep)
-	if err != nil {
-		return fmt.Errorf("marshal html report payload: %w", err)
-	}
-	// Escape "<" and ">" inside JSON embedded in a <script> tag to prevent </script> breakout.
-	safeJSON := strings.ReplaceAll(string(rawJSON), "<", `\u003c`)
-	safeJSON = strings.ReplaceAll(safeJSON, ">", `\u003e`)
-	safeJSON = strings.ReplaceAll(safeJSON, "&", `\u0026`)
-
-	gen := rep.GeneratedAt.UTC().Format(time.RFC3339)
+	gen := rep.GeneratedAt.UTC().Format("2006-01-02 15:04:05 UTC")
 	if rep.GeneratedAt.IsZero() {
-		gen = time.Now().UTC().Format(time.RFC3339)
+		gen = time.Now().UTC().Format("2006-01-02 15:04:05 UTC")
 	}
 
 	data := htmlTemplateData{
-		Title:          "aap-leaks Report",
+		Title:          "AAP Secret Exposure & no_log Audit Report",
 		Version:        rep.Version,
 		GeneratedAt:    gen,
 		AAPUIURL:       strings.TrimRight(rep.AAPUIURL, "/"),
-		ConfirmedCount: confirmed,
-		LikelyCount:    likely,
-		HygieneCount:   hygiene,
+		ConfirmedCount: len(confirmed),
+		LikelyCount:    len(likely),
+		HygieneCount:   len(hygiene),
 		NoLogPct:       noLogPct,
 		NoLogBasis:     noLogBasis,
 		Stats:          rep.Stats,
 		Diff:           rep.Diff,
 		BlastRadius:    rep.BlastRadius,
 		OrgScorecard:   rep.OrgScorecard,
-		ReportJSON:     template.JS(safeJSON), //nolint:gosec // JSON-marshaled & angle-bracket escaped
+		Confirmed:      confirmed,
+		Likely:         likely,
+		Hygiene:        hygiene,
 	}
 	return htmlReportTmpl.Execute(w, data)
+}
+
+func shortFingerprint(fp string) string {
+	if len(fp) <= 28 {
+		return fp
+	}
+	return fp[:28] + "…"
+}
+
+func findingOrgLabel(f Finding) string {
+	if f.Organization != "" {
+		return f.Organization
+	}
+	if f.File != "" {
+		return strings.Split(filepath.ToSlash(f.File), "/")[0]
+	}
+	return "(unassigned)"
+}
+
+func findingLocationLabel(f Finding) string {
+	if f.TaskPath != "" {
+		return f.TaskPath
+	}
+	if f.File != "" {
+		if f.Line > 0 {
+			return fmt.Sprintf("%s:%d", f.File, f.Line)
+		}
+		return f.File
+	}
+	if f.JSONPath != "" {
+		return f.JSONPath
+	}
+	return "-"
 }

@@ -15,7 +15,7 @@ All runtime findings are **100% redacted before output** and optionally fingerpr
 - **Auto-discovery of custom `credential_types`:** `aap-leaks sync-vars` reads `/api/controller/v2/credential_types/` (metadata only, zero secret values) to learn org-specific injected `extra_vars` and `env` variable names dynamically.
 - **Covers surfaces `no_log: true` cannot protect:** `job.extra_vars`, `job.artifacts` (`set_stats`), `job_template.extra_vars`, non-password survey variables, `diff_mode` + credentials, and `loop_control.label` without `no_log`.
 - **Task-level deduplication & blast-radius clustering:** Collapses recurring scheduled jobs, loop iterations, and overlapping rules into one prioritized finding, and highlights single secret fingerprints propagating across multiple templates or orgs (e.g. `set_stats` → `extra_vars`).
-- **Rich offline reporting:** `table`, `json`, `jsonl`, `sarif` (2.1.0), `prometheus`, self-contained interactive **`html`** (zero CDN deps, print/PDF-ready), **`markdown`**, and **`gitlab-codequality`**, plus `aap-leaks merge`, `--split-by-org`, `--baseline` / `--baseline-annotate`, and `--fail-on` CI exit codes (`0` clean, `1` findings, `2` error).
+- **Rich offline reporting:** `table`, `json`, `jsonl`, `sarif` (2.1.0), `prometheus`, print-first static **`html`** (zero JS/CDN deps, ready to print to PDF), **`markdown`**, and **`gitlab-codequality`**, plus `aap-leaks merge`, `--split-by-org`, `--baseline` / `--baseline-annotate`, and `--fail-on` CI exit codes (`0` clean, `1` findings, `2` error).
 
 ## Installation
 
