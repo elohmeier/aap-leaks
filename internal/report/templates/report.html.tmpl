@@ -291,7 +291,7 @@ th {
         <td class="num">{{.Hygiene}}</td>
         <td class="num"><strong>{{.Total}}</strong></td>
         <td class="num">{{.Occurrences}}</td>
-        <td class="mono">{{.TopSurface}}</td>
+        <td class="mono nowrap">{{.TopSurface}}</td>
       </tr>
       {{end}}
     </tbody>
@@ -318,9 +318,9 @@ th {
         <td class="{{if eq .Severity "CONFIRMED_SECRET"}}sev-confirmed{{else if eq .Severity "LIKELY_SECRET"}}sev-likely{{else}}sev-hygiene{{end}}">{{sevLabel .Severity}}</td>
         <td class="mono nowrap">{{.RuleID}}</td>
         <td class="num"><strong>{{.DistinctSecrets}}</strong></td>
-        <td class="mono">{{join .Organizations ", "}}</td>
-        <td class="mono">{{join .JobTemplates ", "}}</td>
-        <td class="mono">{{join .Surfaces ", "}}</td>
+        <td class="mono">{{range $i, $v := .Organizations}}{{if $i}}, {{end}}<span class="nowrap">{{$v}}</span>{{end}}</td>
+        <td class="mono">{{range $i, $v := .JobTemplates}}{{if $i}}, {{end}}<span class="nowrap">{{$v}}</span>{{end}}</td>
+        <td class="mono">{{range $i, $v := .Surfaces}}{{if $i}}, {{end}}<span class="nowrap">{{$v}}</span>{{end}}</td>
         <td class="num">{{.TotalOccurrences}}</td>
       </tr>
       {{end}}
