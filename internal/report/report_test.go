@@ -131,7 +131,7 @@ func TestAggregatorCoalescingBlastRadiusAndFormats(t *testing.T) {
 				t.Errorf("missing prometheus metric in %q", out)
 			}
 		case "html":
-			if !strings.Contains(out, "Secret Propagation / Blast Radius") || !strings.Contains(out, "Organization Scorecard") {
+			if !strings.Contains(out, "Secret Propagation") || !strings.Contains(out, "Organizations") {
 				t.Errorf("HTML missing expected sections")
 			}
 			if strings.Contains(out, "<script") {

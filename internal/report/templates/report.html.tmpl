@@ -7,295 +7,232 @@
 <style>
 @page {
   size: A4 portrait;
-  margin: 16mm 14mm 18mm 14mm;
+  margin: 18mm 15mm 18mm 15mm;
 }
 * { box-sizing: border-box; }
 body {
   margin: 0;
-  background: #ffffff;
-  color: #111827;
-  font: 12.5px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  -webkit-print-color-adjust: exact;
-  print-color-adjust: exact;
+  background: #fff;
+  color: #111;
+  font: 12.5px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }
 .page {
-  max-width: 960px;
+  max-width: 880px;
   margin: 0 auto;
-  padding: 24px 28px 40px;
+  padding: 28px 32px 48px;
 }
 @media print {
   .page { max-width: none; padding: 0; }
 }
 a { color: #1d4ed8; text-decoration: none; }
 a:hover { text-decoration: underline; }
+@media print {
+  a { color: #111; }
+}
 code, .mono {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 11px;
-  word-break: break-all;
+  word-break: break-word;
 }
 
-/* Title block */
-.doc-header {
-  border-bottom: 2px solid #111827;
+header {
+  border-bottom: 1.5px solid #111;
   padding-bottom: 10px;
-  margin-bottom: 16px;
+  margin-bottom: 18px;
 }
-.doc-header h1 {
-  margin: 0 0 4px;
-  font-size: 20px;
+header h1 {
+  margin: 0 0 6px;
+  font-size: 19px;
   font-weight: 700;
-  letter-spacing: -0.01em;
 }
-.doc-subtitle {
+.meta {
+  color: #555;
+  font-size: 11.5px;
   margin: 0;
-  color: #4b5563;
-  font-size: 12px;
 }
-.meta-table {
-  width: 100%;
-  border-collapse: collapse;
-  margin: 12px 0 16px;
-  font-size: 12px;
-}
-.meta-table th, .meta-table td {
-  padding: 5px 8px;
-  border: 1px solid #d1d5db;
-  text-align: left;
-  vertical-align: top;
-}
-.meta-table th {
-  background: #f3f4f6;
-  color: #374151;
-  font-weight: 600;
-  width: 18%;
-  white-space: nowrap;
+.meta span + span::before {
+  content: " · ";
+  color: #999;
 }
 
-/* Summary band */
-.summary-grid {
+.summary {
   display: table;
   width: 100%;
   table-layout: fixed;
-  border-collapse: separate;
-  border-spacing: 8px 0;
-  margin: 0 -8px 18px;
+  border-top: 1px solid #d4d4d8;
+  border-bottom: 1px solid #d4d4d8;
+  margin: 0 0 22px;
 }
-.summary-cell {
+.summary-item {
   display: table-cell;
-  border: 1px solid #d1d5db;
-  border-top: 3px solid #374151;
-  padding: 8px 10px;
-  background: #f9fafb;
+  padding: 10px 12px 10px 0;
   vertical-align: top;
 }
-.summary-cell.confirmed { border-top-color: #b91c1c; }
-.summary-cell.likely { border-top-color: #b45309; }
-.summary-cell.hygiene { border-top-color: #1d4ed8; }
-.summary-label { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.04em; color: #4b5563; font-weight: 600; }
-.summary-val { font-size: 22px; font-weight: 700; margin: 2px 0; line-height: 1.15; }
-.summary-cell.confirmed .summary-val { color: #991b1b; }
-.summary-cell.likely .summary-val { color: #92400e; }
-.summary-cell.hygiene .summary-val { color: #1e40af; }
-.summary-sub { font-size: 11px; color: #4b5563; }
-
-/* Table of contents */
-.toc {
-  margin: 0 0 18px;
-  padding: 8px 12px;
-  border: 1px solid #d1d5db;
-  background: #f9fafb;
-  font-size: 12px;
+.summary-label {
+  font-size: 11px;
+  color: #555;
+  font-weight: 500;
 }
-.toc strong { margin-right: 10px; color: #374151; }
-.toc a { margin-right: 14px; white-space: nowrap; }
-
-/* Section headings */
-h2 {
-  font-size: 15px;
+.summary-val {
+  font-size: 20px;
   font-weight: 700;
-  margin: 22px 0 8px;
-  padding-bottom: 4px;
-  border-bottom: 1px solid #9ca3af;
-  page-break-after: avoid;
-  break-after: avoid;
+  line-height: 1.2;
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
 }
-.section-note {
-  margin: 0 0 10px;
-  color: #4b5563;
-  font-size: 11.5px;
-  page-break-after: avoid;
-  break-after: avoid;
-}
+.val-confirmed { color: #b91c1c; }
+.val-likely { color: #92400e; }
 
-/* Data tables */
-table.data {
+nav.toc {
+  margin: 0 0 22px;
+  font-size: 12px;
+  color: #555;
+}
+nav.toc a { margin-right: 16px; white-space: nowrap; }
+
+h2 {
+  font-size: 14.5px;
+  font-weight: 700;
+  margin: 26px 0 10px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #111;
+  page-break-after: avoid;
+  break-after: avoid;
+}
+.page-break { page-break-before: always; break-before: page; }
+
+table {
   width: 100%;
   border-collapse: collapse;
-  margin-bottom: 14px;
+  margin: 0 0 16px;
   font-size: 11.5px;
 }
-table.data thead { display: table-header-group; }
-table.data tr { page-break-inside: avoid; break-inside: avoid; }
-table.data th, table.data td {
-  padding: 5px 7px;
-  border: 1px solid #d1d5db;
+thead { display: table-header-group; }
+tr { page-break-inside: avoid; break-inside: avoid; }
+th, td {
+  padding: 5px 8px 5px 0;
+  border-bottom: 1px solid #e4e4e7;
   text-align: left;
   vertical-align: top;
 }
-table.data th {
-  background: #f3f4f6;
-  color: #1f2937;
-  font-size: 10.5px;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  font-weight: 700;
+th {
+  border-bottom: 1.5px solid #a1a1aa;
+  font-weight: 600;
+  color: #333;
 }
-table.data tbody tr:nth-child(even) { background: #fafafa; }
-.num { text-align: right !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
-
-/* Severity labels (high-contrast + grayscale safe) */
-.sev {
-  display: inline-block;
-  padding: 1px 6px;
-  border-radius: 3px;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  border: 1px solid #9ca3af;
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  padding-right: 0;
+  padding-left: 10px;
 }
-.sev-CONFIRMED_SECRET { background: #fee2e2; color: #991b1b; border-color: #dc2626; }
-.sev-LIKELY_SECRET { background: #fef3c7; color: #92400e; border-color: #d97706; }
-.sev-HYGIENE { background: #dbeafe; color: #1e40af; border-color: #3b82f6; }
-.sev-status { background: #f3f4f6; color: #374151; border-color: #9ca3af; margin-left: 4px; }
 
-/* Finding blocks for Confirmed and Likely secrets */
+.sev-confirmed { color: #b91c1c; font-weight: 700; }
+.sev-likely { color: #92400e; font-weight: 600; }
+.sev-hygiene { color: #333; }
+.tag-new {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #166534;
+  margin-left: 6px;
+}
+
 .finding {
-  border: 1px solid #d1d5db;
-  border-left: 4px solid #374151;
-  margin-bottom: 10px;
+  padding: 10px 0 12px;
+  border-bottom: 1px solid #d4d4d8;
   page-break-inside: avoid;
   break-inside: avoid;
 }
-.finding.CONFIRMED_SECRET { border-left-color: #b91c1c; }
-.finding.LIKELY_SECRET { border-left-color: #b45309; }
+.finding:last-of-type { border-bottom: none; }
 .finding-head {
-  background: #f9fafb;
-  border-bottom: 1px solid #e5e7eb;
-  padding: 6px 10px;
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  gap: 8px;
+  gap: 12px;
+  margin-bottom: 4px;
 }
-.finding-title { font-weight: 700; font-size: 12px; }
-.finding-meta { font-size: 11px; color: #4b5563; white-space: nowrap; }
-.finding-body { padding: 7px 10px; }
-.finding-desc { margin: 0 0 6px; font-size: 12px; }
-.kv {
-  width: 100%;
-  border-collapse: collapse;
+.finding-rule {
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.finding-target {
   font-size: 11.5px;
-  margin-bottom: 6px;
-}
-.kv th, .kv td {
-  padding: 3px 6px;
-  border-top: 1px solid #f0f2f5;
-  text-align: left;
-  vertical-align: top;
-}
-.kv th {
-  width: 15%;
-  color: #4b5563;
-  font-weight: 600;
+  color: #444;
   white-space: nowrap;
 }
-.remediation {
-  margin: 4px 0 0;
-  padding: 5px 8px;
-  background: #f8fafc;
-  border-left: 3px solid #1d4ed8;
+.finding-desc {
+  margin: 0 0 6px;
+  color: #222;
+}
+.finding-fields {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 2px 10px;
   font-size: 11.5px;
 }
-.page-break { page-break-before: always; break-before: page; }
-.doc-footer {
-  margin-top: 24px;
-  padding-top: 10px;
-  border-top: 1px solid #d1d5db;
-  color: #4b5563;
-  font-size: 11px;
+.finding-fields dt { color: #555; font-weight: 500; }
+.finding-fields dd { margin: 0; word-break: break-word; }
+.finding-fix {
+  margin: 6px 0 0;
+  font-size: 11.5px;
+  color: #111;
 }
+.muted { color: #555; }
 </style>
 </head>
 <body>
 <div class="page">
 
-  <div class="doc-header">
+  <header>
     <h1>{{.Title}}</h1>
-    <p class="doc-subtitle">Automated secret exposure and <code>no_log</code> hygiene audit generated by <code>aap-leaks</code> ({{.Version}}). All matched values are 100% redacted; only lengths, entropy, and keyed fingerprints are retained.</p>
-  </div>
+    <p class="meta">
+      <span>{{.GeneratedAt}}</span>
+      {{if .AAPUIURL}}<span><a href="{{.AAPUIURL}}">{{.AAPUIURL}}</a></span>{{end}}
+      {{if .Stats.ScannedEvents}}<span>{{.Stats.ScannedEvents}} events ({{.Stats.CensoredEvents}} with <code>no_log</code>)</span>{{end}}
+      {{if .Stats.ScannedJobs}}<span>{{.Stats.ScannedJobs}} jobs</span>{{end}}
+      {{if .Stats.ScannedTemplates}}<span>{{.Stats.ScannedTemplates}} templates</span>{{end}}
+      {{if .Stats.ScannedTasks}}<span>{{.Stats.ScannedTasks}} tasks in {{.Stats.ScannedFiles}} files</span>{{end}}
+      {{if .Diff}}<span>+{{.Diff.NewCount}} new, -{{.Diff.ResolvedCount}} resolved</span>{{end}}
+      <span>All matched values redacted</span>
+    </p>
+  </header>
 
-  <table class="meta-table">
-    <tbody>
-      <tr>
-        <th>Generated</th>
-        <td class="mono">{{.GeneratedAt}}</td>
-        <th>Deduplicated Findings</th>
-        <td><strong>{{.Stats.DedupedFindings}}</strong> ({{.Stats.RawFindings}} raw{{if .Stats.Suppressed}}, {{.Stats.Suppressed}} suppressed by baseline{{end}})</td>
-      </tr>
-      <tr>
-        <th>Runtime Scope</th>
-        <td>{{if .Stats.ScannedEvents}}{{.Stats.ScannedEvents}} events ({{.Stats.CensoredEvents}} censored){{else}}—{{end}}{{if .Stats.ScannedJobs}}, {{.Stats.ScannedJobs}} jobs{{end}}</td>
-        <th>Templates / Static</th>
-        <td>{{if .Stats.ScannedTemplates}}{{.Stats.ScannedTemplates}} templates{{else}}—{{end}}{{if .Stats.ScannedTasks}} · {{.Stats.ScannedTasks}} tasks ({{.Stats.ScannedFiles}} files){{end}}</td>
-      </tr>
-      {{if or .AAPUIURL .Diff}}
-      <tr>
-        <th>AAP Controller UI</th>
-        <td class="mono">{{if .AAPUIURL}}<a href="{{.AAPUIURL}}">{{.AAPUIURL}}</a>{{else}}—{{end}}</td>
-        <th>Baseline Delta</th>
-        <td>{{if .Diff}}<strong>+{{.Diff.NewCount}}</strong> new · {{.Diff.OpenCount}} open · <strong>-{{.Diff.ResolvedCount}}</strong> resolved{{else}}—{{end}}</td>
-      </tr>
-      {{end}}
-    </tbody>
-  </table>
-
-  <div class="summary-grid">
-    <div class="summary-cell confirmed">
-      <div class="summary-label">Confirmed Secrets</div>
-      <div class="summary-val">{{.ConfirmedCount}}</div>
-      <div class="summary-sub">Rotate credential + fix task/artifact</div>
+  <div class="summary">
+    <div class="summary-item">
+      <div class="summary-label">Confirmed secrets</div>
+      <div class="summary-val{{if .ConfirmedCount}} val-confirmed{{end}}">{{.ConfirmedCount}}</div>
     </div>
-    <div class="summary-cell likely">
-      <div class="summary-label">Likely Secrets</div>
-      <div class="summary-val">{{.LikelyCount}}</div>
-      <div class="summary-sub">Verify value + add <code>no_log: true</code></div>
+    <div class="summary-item">
+      <div class="summary-label">Likely secrets</div>
+      <div class="summary-val{{if .LikelyCount}} val-likely{{end}}">{{.LikelyCount}}</div>
     </div>
-    <div class="summary-cell hygiene">
-      <div class="summary-label">Hygiene &amp; Posture</div>
+    <div class="summary-item">
+      <div class="summary-label">Hygiene &amp; posture</div>
       <div class="summary-val">{{.HygieneCount}}</div>
-      <div class="summary-sub">Static <code>no_log</code>, surveys, diff/verbosity</div>
     </div>
-    <div class="summary-cell">
-      <div class="summary-label"><code>no_log</code> Coverage</div>
-      <div class="summary-val">{{.NoLogPct}}</div>
-      <div class="summary-sub">{{.NoLogBasis}}</div>
+    {{if .NoLogCoverage}}
+    <div class="summary-item">
+      <div class="summary-label"><code>no_log</code> coverage</div>
+      <div class="summary-val" style="font-size:15px;padding-top:4px">{{.NoLogCoverage}}</div>
     </div>
+    {{end}}
   </div>
 
-  <div class="toc">
-    <strong>Contents:</strong>
-    {{if .BlastRadius}}<a href="#blast-radius">1. Blast Radius ({{len .BlastRadius}})</a>{{end}}
-    {{if .OrgScorecard}}<a href="#scorecard">Organization Scorecard ({{len .OrgScorecard}})</a>{{end}}
-    {{if .Confirmed}}<a href="#confirmed">Confirmed Secrets ({{.ConfirmedCount}})</a>{{end}}
-    {{if .Likely}}<a href="#likely">Likely Secrets ({{.LikelyCount}})</a>{{end}}
-    {{if .Hygiene}}<a href="#hygiene">Hygiene &amp; Posture ({{.HygieneCount}})</a>{{end}}
-  </div>
+  {{if or .BlastRadius .OrgScorecard .Confirmed .Likely .Hygiene}}
+  <nav class="toc">
+    {{if .BlastRadius}}<a href="#blast-radius">Secret propagation ({{len .BlastRadius}})</a>{{end}}
+    {{if .OrgScorecard}}<a href="#scorecard">Organizations ({{len .OrgScorecard}})</a>{{end}}
+    {{if .Confirmed}}<a href="#confirmed">Confirmed secrets ({{.ConfirmedCount}})</a>{{end}}
+    {{if .Likely}}<a href="#likely">Likely secrets ({{.LikelyCount}})</a>{{end}}
+    {{if .Hygiene}}<a href="#hygiene">Hygiene &amp; posture ({{.HygieneCount}})</a>{{end}}
+  </nav>
+  {{end}}
 
   {{if .BlastRadius}}
-  <h2 id="blast-radius">Secret Propagation / Blast Radius</h2>
-  <p class="section-note">Distinct redacted secret fingerprints observed across multiple job templates, organizations, or surfaces (for example, credentials exported via <code>set_stats</code> into downstream workflow <code>extra_vars</code>).</p>
-  <table class="data">
+  <h2 id="blast-radius">Secret Propagation</h2>
+  <table>
     <thead>
       <tr>
         <th>Severity</th>
@@ -304,21 +241,19 @@ table.data tbody tr:nth-child(even) { background: #fafafa; }
         <th>Organizations</th>
         <th>Job Templates</th>
         <th>Surfaces</th>
-        <th class="num">Signal</th>
-        <th class="num">Occ</th>
+        <th class="num">Occurrences</th>
       </tr>
     </thead>
     <tbody>
       {{range .BlastRadius}}
       <tr>
-        <td><span class="sev sev-{{.Severity}}">{{.Severity}}</span></td>
+        <td class="{{if eq .Severity "CONFIRMED_SECRET"}}sev-confirmed{{else if eq .Severity "LIKELY_SECRET"}}sev-likely{{else}}sev-hygiene{{end}}">{{sevLabel .Severity}}</td>
         <td class="mono">{{.RuleID}}</td>
         <td class="mono">{{shortFP .Fingerprint}}</td>
         <td class="mono">{{join .Organizations ", "}}</td>
         <td class="mono">{{join .JobTemplates ", "}}</td>
         <td class="mono">{{join .Surfaces ", "}}</td>
-        <td class="num mono">{{if .SecretLength}}len={{.SecretLength}}{{end}}{{if .Entropy}} e={{printf "%.2f" .Entropy}}{{end}}</td>
-        <td class="num"><strong>{{.TotalOccurrences}}</strong></td>
+        <td class="num">{{.TotalOccurrences}}</td>
       </tr>
       {{end}}
     </tbody>
@@ -326,15 +261,15 @@ table.data tbody tr:nth-child(even) { background: #fafafa; }
   {{end}}
 
   {{if .OrgScorecard}}
-  <h2 id="scorecard">Organization Scorecard</h2>
-  <table class="data">
+  <h2 id="scorecard">Organizations</h2>
+  <table>
     <thead>
       <tr>
-        <th>Organization / Scope</th>
+        <th>Organization</th>
         <th class="num">Confirmed</th>
         <th class="num">Likely</th>
         <th class="num">Hygiene</th>
-        <th class="num">Total Findings</th>
+        <th class="num">Total</th>
         <th class="num">Occurrences</th>
         <th>Primary Surface</th>
       </tr>
@@ -342,9 +277,9 @@ table.data tbody tr:nth-child(even) { background: #fafafa; }
     <tbody>
       {{range .OrgScorecard}}
       <tr>
-        <td class="mono"><strong>{{.Organization}}</strong></td>
-        <td class="num">{{if .Confirmed}}<strong style="color:#991b1b">{{.Confirmed}}</strong>{{else}}0{{end}}</td>
-        <td class="num">{{if .Likely}}<strong style="color:#92400e">{{.Likely}}</strong>{{else}}0{{end}}</td>
+        <td class="mono">{{.Organization}}</td>
+        <td class="num{{if .Confirmed}} sev-confirmed{{end}}">{{.Confirmed}}</td>
+        <td class="num{{if .Likely}} sev-likely{{end}}">{{.Likely}}</td>
         <td class="num">{{.Hygiene}}</td>
         <td class="num"><strong>{{.Total}}</strong></td>
         <td class="num">{{.Occurrences}}</td>
@@ -357,127 +292,75 @@ table.data tbody tr:nth-child(even) { background: #fafafa; }
 
   {{if .Confirmed}}
   <h2 id="confirmed" class="page-break">Confirmed Secrets ({{.ConfirmedCount}})</h2>
-  <p class="section-note">Deterministic token, private key, JWT, or authentication header matches. Rotate affected credentials immediately, purge exposed logs where applicable, and remediate the source task or artifact.</p>
-  {{range $i, $f := .Confirmed}}
-  <div class="finding {{$f.Severity}}">
+  {{range .Confirmed}}
+  <article class="finding">
     <div class="finding-head">
-      <span class="finding-title">
-        #{{add $i 1}} &nbsp;<span class="sev sev-{{$f.Severity}}">{{$f.Severity}}</span>
-        {{if $f.BaselineStatus}}<span class="sev sev-status">{{$f.BaselineStatus}}</span>{{end}}
-        &nbsp;<code>{{$f.RuleID}}</code>{{if $f.RelatedRules}} <span style="font-weight:400;color:#4b5563">(+ {{join $f.RelatedRules ", "}})</span>{{end}}
-      </span>
-      <span class="finding-meta"><strong>{{findingOrg $f}}</strong>{{if $f.JobTemplate}} / <code>{{$f.JobTemplate}}</code>{{end}} · {{$f.Occurrences}} occ</span>
+      <span class="finding-rule"><code class="mono">{{.RuleID}}</code>{{if .RelatedRules}} <span class="muted" style="font-weight:400">(+ {{join .RelatedRules ", "}})</span>{{end}}{{if eq .BaselineStatus "new"}}<span class="tag-new">New</span>{{end}}</span>
+      <span class="finding-target">{{findingOrg .}}{{if .JobTemplate}} / <code>{{.JobTemplate}}</code>{{end}} · {{.Occurrences}} occurrences</span>
     </div>
-    <div class="finding-body">
-      <p class="finding-desc">{{$f.Description}}</p>
-      <table class="kv">
-        <tbody>
-          <tr>
-            <th>Surface</th>
-            <td class="mono">{{$f.Surface}}{{if $f.TaskAction}} · action={{$f.TaskAction}}{{end}}</td>
-          </tr>
-          {{if $f.Task}}
-          <tr>
-            <th>Task</th>
-            <td>{{$f.Task}}</td>
-          </tr>
-          {{end}}
-          <tr>
-            <th>Location</th>
-            <td class="mono">{{if $f.SourceURL}}<a href="{{$f.SourceURL}}">{{findingLoc $f}}</a>{{else}}{{findingLoc $f}}{{end}}{{if and $f.JSONPath (ne $f.JSONPath (findingLoc $f))}}<br>field: {{$f.JSONPath}}{{end}}</td>
-          </tr>
-          {{if or $f.SecretLength $f.RedactedMatch}}
-          <tr>
-            <th>Signal</th>
-            <td class="mono">{{if $f.SecretLength}}len={{$f.SecretLength}}{{end}}{{if $f.Entropy}} · entropy={{printf "%.2f" $f.Entropy}}{{end}}{{if $f.Encodings}} · encodings={{join $f.Encodings ","}}{{end}}{{if $f.RedactedMatch}} · match={{$f.RedactedMatch}}{{end}}</td>
-          </tr>
-          {{end}}
-          {{if $f.SampleJobIDs}}
-          <tr>
-            <th>Sample Jobs</th>
-            <td class="mono">{{range $j, $id := $f.SampleJobIDs}}{{if $j}}, {{end}}{{if $.AAPUIURL}}<a href="{{$.AAPUIURL}}/#/jobs/playbook/{{$id}}/output">#{{$id}}</a>{{else}}#{{$id}}{{end}}{{end}}{{if $f.LastSeen}} · last seen {{$f.LastSeen}}{{end}}</td>
-          </tr>
-          {{end}}
-          <tr>
-            <th>Identifiers</th>
-            <td class="mono">dedup={{$f.DedupKey}}{{if $f.Fingerprints}} · fp={{shortFP (index $f.Fingerprints 0)}}{{end}}</td>
-          </tr>
-        </tbody>
-      </table>
-      {{if $f.Remediation}}
-      <div class="remediation"><strong>Remediation:</strong> {{$f.Remediation}}</div>
+    <p class="finding-desc">{{.Description}}</p>
+    <dl class="finding-fields">
+      <dt>Location</dt>
+      <dd class="mono">{{if .SourceURL}}<a href="{{.SourceURL}}">{{findingLoc .}}</a>{{else}}{{findingLoc .}}{{end}}{{if and .JSONPath (ne .JSONPath (findingLoc .))}} ({{.JSONPath}}){{end}}</dd>
+      {{if .Task}}
+      <dt>Task</dt>
+      <dd>{{.Task}}{{if .TaskAction}} <span class="muted mono">({{.TaskAction}})</span>{{end}}</dd>
       {{end}}
-    </div>
-  </div>
+      <dt>Surface</dt>
+      <dd class="mono">{{.Surface}}{{if .SecretLength}} · {{.SecretLength}} chars{{end}}{{if .Entropy}} · entropy {{printf "%.2f" .Entropy}}{{end}}{{if .Encodings}} · {{join .Encodings ", "}}{{end}}</dd>
+      {{if .SampleJobIDs}}
+      <dt>Sample jobs</dt>
+      <dd class="mono">{{range $j, $id := .SampleJobIDs}}{{if $j}}, {{end}}{{if $.AAPUIURL}}<a href="{{$.AAPUIURL}}/#/jobs/playbook/{{$id}}/output">#{{$id}}</a>{{else}}#{{$id}}{{end}}{{end}}{{if .LastSeen}} <span class="muted">(last seen {{.LastSeen}})</span>{{end}}</dd>
+      {{end}}
+      {{if .Fingerprints}}
+      <dt>Fingerprint</dt>
+      <dd class="mono">{{shortFP (index .Fingerprints 0)}} <span class="muted">· dedup {{.DedupKey}}</span></dd>
+      {{end}}
+    </dl>
+    {{if .Remediation}}
+    <p class="finding-fix"><strong>Action:</strong> {{.Remediation}}</p>
+    {{end}}
+  </article>
   {{end}}
   {{end}}
 
   {{if .Likely}}
   <h2 id="likely"{{if .Confirmed}} class="page-break"{{end}}>Likely Secrets ({{.LikelyCount}})</h2>
-  <p class="section-note">High-entropy values under secret-named fields, generic secret patterns, or static <code>debug</code>/<code>set_stats</code> references to tainted variables. Verify whether real credentials are exposed and apply <code>no_log: true</code>.</p>
-  {{range $i, $f := .Likely}}
-  <div class="finding {{$f.Severity}}">
+  {{range .Likely}}
+  <article class="finding">
     <div class="finding-head">
-      <span class="finding-title">
-        #{{add $i 1}} &nbsp;<span class="sev sev-{{$f.Severity}}">{{$f.Severity}}</span>
-        {{if $f.BaselineStatus}}<span class="sev sev-status">{{$f.BaselineStatus}}</span>{{end}}
-        &nbsp;<code>{{$f.RuleID}}</code>{{if $f.RelatedRules}} <span style="font-weight:400;color:#4b5563">(+ {{join $f.RelatedRules ", "}})</span>{{end}}
-      </span>
-      <span class="finding-meta"><strong>{{findingOrg $f}}</strong>{{if $f.JobTemplate}} / <code>{{$f.JobTemplate}}</code>{{end}} · {{$f.Occurrences}} occ</span>
+      <span class="finding-rule"><code class="mono">{{.RuleID}}</code>{{if .RelatedRules}} <span class="muted" style="font-weight:400">(+ {{join .RelatedRules ", "}})</span>{{end}}{{if eq .BaselineStatus "new"}}<span class="tag-new">New</span>{{end}}</span>
+      <span class="finding-target">{{findingOrg .}}{{if .JobTemplate}} / <code>{{.JobTemplate}}</code>{{end}} · {{.Occurrences}} occurrences</span>
     </div>
-    <div class="finding-body">
-      <p class="finding-desc">{{$f.Description}}</p>
-      <table class="kv">
-        <tbody>
-          <tr>
-            <th>Surface</th>
-            <td class="mono">{{$f.Surface}}{{if $f.TaskAction}} · action={{$f.TaskAction}}{{end}}</td>
-          </tr>
-          {{if $f.Task}}
-          <tr>
-            <th>Task</th>
-            <td>{{$f.Task}}</td>
-          </tr>
-          {{end}}
-          <tr>
-            <th>Location</th>
-            <td class="mono">{{if $f.SourceURL}}<a href="{{$f.SourceURL}}">{{findingLoc $f}}</a>{{else}}{{findingLoc $f}}{{end}}{{if and $f.JSONPath (ne $f.JSONPath (findingLoc $f))}}<br>field: {{$f.JSONPath}}{{end}}</td>
-          </tr>
-          {{if or $f.SecretLength $f.RedactedMatch}}
-          <tr>
-            <th>Signal</th>
-            <td class="mono">{{if $f.SecretLength}}len={{$f.SecretLength}}{{end}}{{if $f.Entropy}} · entropy={{printf "%.2f" $f.Entropy}}{{end}}{{if $f.RedactedMatch}} · match={{$f.RedactedMatch}}{{end}}</td>
-          </tr>
-          {{end}}
-          {{if $f.SampleJobIDs}}
-          <tr>
-            <th>Sample Jobs</th>
-            <td class="mono">{{range $j, $id := $f.SampleJobIDs}}{{if $j}}, {{end}}{{if $.AAPUIURL}}<a href="{{$.AAPUIURL}}/#/jobs/playbook/{{$id}}/output">#{{$id}}</a>{{else}}#{{$id}}{{end}}{{end}}</td>
-          </tr>
-          {{end}}
-          <tr>
-            <th>Identifiers</th>
-            <td class="mono">dedup={{$f.DedupKey}}{{if $f.Fingerprints}} · fp={{shortFP (index $f.Fingerprints 0)}}{{end}}</td>
-          </tr>
-        </tbody>
-      </table>
-      {{if $f.Remediation}}
-      <div class="remediation"><strong>Remediation:</strong> {{$f.Remediation}}</div>
+    <p class="finding-desc">{{.Description}}</p>
+    <dl class="finding-fields">
+      <dt>Location</dt>
+      <dd class="mono">{{if .SourceURL}}<a href="{{.SourceURL}}">{{findingLoc .}}</a>{{else}}{{findingLoc .}}{{end}}{{if and .JSONPath (ne .JSONPath (findingLoc .))}} ({{.JSONPath}}){{end}}</dd>
+      {{if .Task}}
+      <dt>Task</dt>
+      <dd>{{.Task}}{{if .TaskAction}} <span class="muted mono">({{.TaskAction}})</span>{{end}}</dd>
       {{end}}
-    </div>
-  </div>
+      <dt>Surface</dt>
+      <dd class="mono">{{.Surface}}{{if .SecretLength}} · {{.SecretLength}} chars{{end}}{{if .Entropy}} · entropy {{printf "%.2f" .Entropy}}{{end}}</dd>
+      {{if .SampleJobIDs}}
+      <dt>Sample jobs</dt>
+      <dd class="mono">{{range $j, $id := .SampleJobIDs}}{{if $j}}, {{end}}{{if $.AAPUIURL}}<a href="{{$.AAPUIURL}}/#/jobs/playbook/{{$id}}/output">#{{$id}}</a>{{else}}#{{$id}}{{end}}{{end}}</dd>
+      {{end}}
+    </dl>
+    {{if .Remediation}}
+    <p class="finding-fix"><strong>Action:</strong> {{.Remediation}}</p>
+    {{end}}
+  </article>
   {{end}}
   {{end}}
 
   {{if .Hygiene}}
-  <h2 id="hygiene"{{if or .Confirmed .Likely}} class="page-break"{{end}}>Hygiene &amp; Posture Findings ({{.HygieneCount}})</h2>
-  <p class="section-note">Preventive findings: static tasks missing <code>no_log: true</code>, unsafe dynamic <code>no_log</code> defaults, non-password survey secrets, and templates combining <code>diff_mode</code> or high verbosity with attached credentials.</p>
-  <table class="data">
+  <h2 id="hygiene"{{if or .Confirmed .Likely}} class="page-break"{{end}}>Hygiene &amp; Posture ({{.HygieneCount}})</h2>
+  <table>
     <thead>
       <tr>
         <th>Rule</th>
-        <th>Org / Target</th>
-        <th>Surface</th>
+        <th>Organization / Target</th>
         <th>Location</th>
         <th>Task / Detail</th>
         <th class="num">Occ</th>
@@ -488,7 +371,6 @@ table.data tbody tr:nth-child(even) { background: #fafafa; }
       <tr>
         <td class="mono">{{.RuleID}}</td>
         <td class="mono">{{findingOrg .}}{{if .JobTemplate}}<br>{{.JobTemplate}}{{end}}</td>
-        <td class="mono">{{.Surface}}</td>
         <td class="mono">{{if .SourceURL}}<a href="{{.SourceURL}}">{{findingLoc .}}</a>{{else}}{{findingLoc .}}{{end}}</td>
         <td>{{if .Task}}<strong>{{.Task}}</strong><br>{{end}}{{.Description}}</td>
         <td class="num">{{.Occurrences}}</td>
@@ -499,13 +381,8 @@ table.data tbody tr:nth-child(even) { background: #fafafa; }
   {{end}}
 
   {{if and (not .Confirmed) (not .Likely) (not .Hygiene)}}
-  <h2>Result</h2>
-  <p>No secret exposures or <code>no_log</code> hygiene issues were detected in the scanned scope.</p>
+  <p>No secret exposures or <code>no_log</code> issues detected.</p>
   {{end}}
-
-  <div class="doc-footer">
-    <strong>Methodology &amp; Safety Notice:</strong> This report was produced by <code>aap-leaks</code> ({{.Version}}) using read-only inspection. All secret matches are 100% redacted prior to serialization; deduplication uses task-location hashes (<code>dedup</code>) and secret correlation uses one-way cryptographic digests (<code>fp</code>). Severity tiers: <code>CONFIRMED_SECRET</code> (deterministic token/key/JWT/auth-header match), <code>LIKELY_SECRET</code> (structured secret-field or tainted debug/artifact reference), <code>HYGIENE</code> (preventive <code>no_log</code> and template posture controls).
-  </div>
 
 </div>
 </body>

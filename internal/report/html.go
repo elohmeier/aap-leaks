@@ -20,7 +20,7 @@ var htmlReportTmpl = template.Must(
 			"shortFP":    shortFingerprint,
 			"findingOrg": findingOrgLabel,
 			"findingLoc": findingLocationLabel,
-			"add":        func(a, b int) int { return a + b },
+			"sevLabel":   severityLabel,
 		}).
 		ParseFS(htmlTemplateFS, "templates/report.html.tmpl"),
 )
@@ -33,8 +33,7 @@ type htmlTemplateData struct {
 	ConfirmedCount int
 	LikelyCount    int
 	HygieneCount   int
-	NoLogPct       string
-	NoLogBasis     string
+	NoLogCoverage  string
 	Stats          Stats
 	Diff           *BaselineDiff
 	BlastRadius    []SecretCluster
@@ -57,33 +56,29 @@ func writeHTML(w io.Writer, rep Report) error {
 		}
 	}
 
-	noLogPct := "n/a"
-	noLogBasis := "no runtime events or static tasks counted"
+	noLogCoverage := ""
 	if rep.Stats.ScannedEvents > 0 {
 		pct := 100.0 * float64(rep.Stats.CensoredEvents) / float64(rep.Stats.ScannedEvents)
-		noLogPct = fmt.Sprintf("%.1f%%", pct)
-		noLogBasis = fmt.Sprintf("%d / %d events censored", rep.Stats.CensoredEvents, rep.Stats.ScannedEvents)
+		noLogCoverage = fmt.Sprintf("%.1f%% (%d / %d events)", pct, rep.Stats.CensoredEvents, rep.Stats.ScannedEvents)
 	} else if rep.Stats.ScannedTasks > 0 {
 		pct := 100.0 * float64(rep.Stats.NoLogTasks) / float64(rep.Stats.ScannedTasks)
-		noLogPct = fmt.Sprintf("%.1f%%", pct)
-		noLogBasis = fmt.Sprintf("%d / %d tasks with no_log", rep.Stats.NoLogTasks, rep.Stats.ScannedTasks)
+		noLogCoverage = fmt.Sprintf("%.1f%% (%d / %d tasks)", pct, rep.Stats.NoLogTasks, rep.Stats.ScannedTasks)
 	}
 
-	gen := rep.GeneratedAt.UTC().Format("2006-01-02 15:04:05 UTC")
+	gen := rep.GeneratedAt.UTC().Format("2006-01-02 15:04 UTC")
 	if rep.GeneratedAt.IsZero() {
-		gen = time.Now().UTC().Format("2006-01-02 15:04:05 UTC")
+		gen = time.Now().UTC().Format("2006-01-02 15:04 UTC")
 	}
 
 	data := htmlTemplateData{
-		Title:          "AAP Secret Exposure & no_log Audit Report",
+		Title:          "AAP Secret Exposure & no_log Report",
 		Version:        rep.Version,
 		GeneratedAt:    gen,
 		AAPUIURL:       strings.TrimRight(rep.AAPUIURL, "/"),
 		ConfirmedCount: len(confirmed),
 		LikelyCount:    len(likely),
 		HygieneCount:   len(hygiene),
-		NoLogPct:       noLogPct,
-		NoLogBasis:     noLogBasis,
+		NoLogCoverage:  noLogCoverage,
 		Stats:          rep.Stats,
 		Diff:           rep.Diff,
 		BlastRadius:    rep.BlastRadius,
@@ -95,11 +90,24 @@ func writeHTML(w io.Writer, rep Report) error {
 	return htmlReportTmpl.Execute(w, data)
 }
 
+func severityLabel(s Severity) string {
+	switch s {
+	case SeverityConfirmed:
+		return "Confirmed"
+	case SeverityLikely:
+		return "Likely"
+	case SeverityHygiene:
+		return "Hygiene"
+	default:
+		return string(s)
+	}
+}
+
 func shortFingerprint(fp string) string {
-	if len(fp) <= 28 {
+	if len(fp) <= 24 {
 		return fp
 	}
-	return fp[:28] + "…"
+	return fp[:24] + "…"
 }
 
 func findingOrgLabel(f Finding) string {
@@ -109,7 +117,7 @@ func findingOrgLabel(f Finding) string {
 	if f.File != "" {
 		return strings.Split(filepath.ToSlash(f.File), "/")[0]
 	}
-	return "(unassigned)"
+	return "—"
 }
 
 func findingLocationLabel(f Finding) string {
@@ -125,5 +133,5 @@ func findingLocationLabel(f Finding) string {
 	if f.JSONPath != "" {
 		return f.JSONPath
 	}
-	return "-"
+	return "—"
 }
