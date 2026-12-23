@@ -133,3 +133,39 @@ func TestReadEventsFromReader_Formats(t *testing.T) {
 		})
 	}
 }
+
+func TestBuildSourceURL(t *testing.T) {
+	cases := []struct {
+		scm, rev, taskPath, want string
+	}{
+		{
+			scm:      "https://git.example.com/team/repo.git",
+			rev:      "abc1234",
+			taskPath: "/runner/project/roles/app/tasks/main.yml:13",
+			want:     "https://git.example.com/team/repo/-/blob/abc1234/roles/app/tasks/main.yml#L13",
+		},
+		{
+			scm:      "git@github.com:org/playbooks.git",
+			rev:      "main",
+			taskPath: "/runner/project/site.yml:42",
+			want:     "https://github.com/org/playbooks/blob/main/site.yml#L42",
+		},
+		{
+			scm:      "https://oauth2:secret@git.example.com/team/repo.git",
+			rev:      "main",
+			taskPath: "/runner/project/site.yml:5",
+			want:     "https://git.example.com/team/repo/-/blob/main/site.yml#L5",
+		},
+		{
+			scm:      "https://git.example.com/team/repo.git",
+			rev:      "main",
+			taskPath: "/runner/requirements_collections/ansible_collections/foo/bar/tasks/main.yml:10",
+			want:     "",
+		},
+	}
+	for _, tc := range cases {
+		if got := BuildSourceURL(tc.scm, tc.rev, tc.taskPath); got != tc.want {
+			t.Errorf("BuildSourceURL(%q, %q, %q) = %q, want %q", tc.scm, tc.rev, tc.taskPath, got, tc.want)
+		}
+	}
+}

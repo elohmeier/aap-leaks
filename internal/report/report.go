@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -58,44 +59,57 @@ func ParseSeverity(s string) (Severity, error) {
 // Finding represents a single redacted secret exposure or no_log hygiene finding.
 // Raw secret values are never stored in Finding.
 type Finding struct {
-	DedupKey      string   `json:"dedup_key"`
-	Severity      Severity `json:"severity"`
-	RuleID        string   `json:"rule_id"`
-	Description   string   `json:"description"`
-	Remediation   string   `json:"remediation,omitempty"`
-	Confidence    string   `json:"confidence,omitempty"`
-	Surface       string   `json:"surface"`
-	Controller    string   `json:"controller,omitempty"`
-	Organization  string   `json:"organization,omitempty"`
-	Project       string   `json:"project,omitempty"`
-	JobTemplate   string   `json:"job_template,omitempty"`
-	Playbook      string   `json:"playbook,omitempty"`
-	Role          string   `json:"role,omitempty"`
-	Task          string   `json:"task,omitempty"`
-	TaskAction    string   `json:"task_action,omitempty"`
-	TaskPath      string   `json:"task_path,omitempty"`
-	SCMRevision   string   `json:"scm_revision,omitempty"`
-	JSONPath      string   `json:"json_path,omitempty"`
-	File          string   `json:"file,omitempty"`
-	Line          int      `json:"line,omitempty"`
-	RedactedMatch string   `json:"redacted_match,omitempty"`
-	SecretLength  int      `json:"secret_length,omitempty"`
-	Entropy       float64  `json:"entropy,omitempty"`
-	Encodings     []string `json:"encodings,omitempty"`
-	Fingerprint   string   `json:"fingerprint,omitempty"`
-	Occurrences   int      `json:"occurrences"`
-	FirstSeen     string   `json:"first_seen,omitempty"`
-	LastSeen      string   `json:"last_seen,omitempty"`
-	SampleJobIDs  []int    `json:"sample_job_ids,omitempty"`
-	Fingerprints  []string `json:"secret_fingerprints,omitempty"`
+	DedupKey       string   `json:"dedup_key"`
+	Severity       Severity `json:"severity"`
+	RuleID         string   `json:"rule_id"`
+	RelatedRules   []string `json:"related_rules,omitempty"`
+	Description    string   `json:"description"`
+	Remediation    string   `json:"remediation,omitempty"`
+	Confidence     string   `json:"confidence,omitempty"`
+	BaselineStatus string   `json:"baseline_status,omitempty"`
+	Surface        string   `json:"surface"`
+	Controller     string   `json:"controller,omitempty"`
+	Organization   string   `json:"organization,omitempty"`
+	Project        string   `json:"project,omitempty"`
+	JobTemplate    string   `json:"job_template,omitempty"`
+	Playbook       string   `json:"playbook,omitempty"`
+	Role           string   `json:"role,omitempty"`
+	Task           string   `json:"task,omitempty"`
+	TaskAction     string   `json:"task_action,omitempty"`
+	TaskPath       string   `json:"task_path,omitempty"`
+	SCMRevision    string   `json:"scm_revision,omitempty"`
+	SourceURL      string   `json:"source_url,omitempty"`
+	JSONPath       string   `json:"json_path,omitempty"`
+	File           string   `json:"file,omitempty"`
+	Line           int      `json:"line,omitempty"`
+	RedactedMatch  string   `json:"redacted_match,omitempty"`
+	SecretLength   int      `json:"secret_length,omitempty"`
+	Entropy        float64  `json:"entropy,omitempty"`
+	Encodings      []string `json:"encodings,omitempty"`
+	Fingerprint    string   `json:"fingerprint,omitempty"`
+	Occurrences    int      `json:"occurrences"`
+	FirstSeen      string   `json:"first_seen,omitempty"`
+	LastSeen       string   `json:"last_seen,omitempty"`
+	SampleJobIDs   []int    `json:"sample_job_ids,omitempty"`
+	Fingerprints   []string `json:"secret_fingerprints,omitempty"`
 }
 
-var arrayIndexRe = regexp.MustCompile(`\[\d+\]`)
+var (
+	arrayIndexRe    = regexp.MustCompile(`\[\d+\]`)
+	resultsPrefixRe = regexp.MustCompile(`^res\.results\[\*\]\.`)
+)
+
+// NormalizeJSONPath collapses array indices and loop result wrappers for deduplication.
+func NormalizeJSONPath(p string) string {
+	n := arrayIndexRe.ReplaceAllString(p, "[*]")
+	n = resultsPrefixRe.ReplaceAllString(n, "res.")
+	return n
+}
 
 // ComputeDedupKey builds a deterministic task-level deduplication key so recurring
-// scheduled jobs and repeated loop iterations collapse into one prioritized finding.
+// scheduled jobs, loop iterations, and overlapping rules at the same location collapse cleanly.
 func (f *Finding) ComputeDedupKey() string {
-	normJSONPath := arrayIndexRe.ReplaceAllString(f.JSONPath, "[*]")
+	normJSONPath := NormalizeJSONPath(f.JSONPath)
 	parts := []string{
 		f.Controller,
 		f.Organization,
@@ -115,6 +129,26 @@ func (f *Finding) ComputeDedupKey() string {
 	return f.DedupKey
 }
 
+// locationKey groups overlapping detections on the exact same task field (e.g. gitlab-pat +
+// gitlab-pat-routable-versioned on res.invocation.module_args.repo) into one finding.
+func (f *Finding) locationKey() string {
+	normJSONPath := NormalizeJSONPath(f.JSONPath)
+	parts := []string{
+		f.Controller,
+		f.Organization,
+		f.Project,
+		f.JobTemplate,
+		f.Playbook,
+		f.TaskPath,
+		f.TaskAction,
+		f.Surface,
+		normJSONPath,
+		f.File,
+		strconv.Itoa(f.Line),
+	}
+	return strings.Join(parts, "\x00")
+}
+
 // Stats summarizes scan coverage and no_log ratio.
 type Stats struct {
 	ScannedEvents    int `json:"scanned_events,omitempty"`
@@ -129,16 +163,229 @@ type Stats struct {
 	Suppressed       int `json:"suppressed_by_baseline,omitempty"`
 }
 
-// Report is the top-level serialized scan report.
-type Report struct {
-	Tool        string    `json:"tool"`
-	Version     string    `json:"version"`
-	GeneratedAt time.Time `json:"generated_at"`
-	Stats       Stats     `json:"stats"`
-	Findings    []Finding `json:"findings"`
+// BaselineDiff tracks findings delta relative to a prior baseline report.
+type BaselineDiff struct {
+	NewCount      int `json:"new_count"`
+	OpenCount     int `json:"open_count"`
+	ResolvedCount int `json:"resolved_count"`
 }
 
-// Aggregator deduplicates findings by task-level DedupKey.
+// OrgSummary aggregates risk counts for one AAP organization or repository group.
+type OrgSummary struct {
+	Organization string `json:"organization"`
+	Confirmed    int    `json:"confirmed"`
+	Likely       int    `json:"likely"`
+	Hygiene      int    `json:"hygiene"`
+	Total        int    `json:"total"`
+	Occurrences  int    `json:"occurrences"`
+	TopSurface   string `json:"top_surface,omitempty"`
+}
+
+// SecretCluster identifies a single redacted secret fingerprint observed across
+// multiple templates, surfaces, or organizations (e.g. set_stats -> extra_vars propagation).
+type SecretCluster struct {
+	Fingerprint      string   `json:"fingerprint"`
+	Severity         Severity `json:"severity"`
+	RuleID           string   `json:"rule_id"`
+	SecretLength     int      `json:"secret_length,omitempty"`
+	Entropy          float64  `json:"entropy,omitempty"`
+	Organizations    []string `json:"organizations"`
+	JobTemplates     []string `json:"job_templates"`
+	Surfaces         []string `json:"surfaces"`
+	FindingCount     int      `json:"finding_count"`
+	TotalOccurrences int      `json:"total_occurrences"`
+}
+
+// Report is the top-level serialized scan report.
+type Report struct {
+	Tool         string          `json:"tool"`
+	Version      string          `json:"version"`
+	GeneratedAt  time.Time       `json:"generated_at"`
+	AAPUIURL     string          `json:"aap_ui_url,omitempty"`
+	Stats        Stats           `json:"stats"`
+	Diff         *BaselineDiff   `json:"baseline_diff,omitempty"`
+	OrgScorecard []OrgSummary    `json:"org_scorecard,omitempty"`
+	BlastRadius  []SecretCluster `json:"blast_radius,omitempty"`
+	Findings     []Finding       `json:"findings"`
+}
+
+// Enrich computes OrgScorecard and BlastRadius summaries from Findings.
+func (r *Report) Enrich() {
+	r.OrgScorecard = ComputeOrgScorecard(r.Findings)
+	r.BlastRadius = ComputeBlastRadius(r.Findings)
+}
+
+// ComputeOrgScorecard summarizes findings per organization sorted by severity weight.
+func ComputeOrgScorecard(findings []Finding) []OrgSummary {
+	type acc struct {
+		summary  OrgSummary
+		surfaces map[string]int
+	}
+	byOrg := make(map[string]*acc)
+	for _, f := range findings {
+		org := f.Organization
+		if org == "" {
+			if f.File != "" {
+				org = strings.Split(filepath.ToSlash(f.File), "/")[0]
+			} else {
+				org = "(unassigned)"
+			}
+		}
+		a, ok := byOrg[org]
+		if !ok {
+			a = &acc{
+				summary:  OrgSummary{Organization: org},
+				surfaces: make(map[string]int),
+			}
+			byOrg[org] = a
+		}
+		switch f.Severity {
+		case SeverityConfirmed:
+			a.summary.Confirmed++
+		case SeverityLikely:
+			a.summary.Likely++
+		default:
+			a.summary.Hygiene++
+		}
+		a.summary.Total++
+		occ := f.Occurrences
+		if occ <= 0 {
+			occ = 1
+		}
+		a.summary.Occurrences += occ
+		if f.Surface != "" {
+			a.surfaces[f.Surface]++
+		}
+	}
+
+	out := make([]OrgSummary, 0, len(byOrg))
+	for _, a := range byOrg {
+		topSurf := ""
+		topCnt := 0
+		for s, c := range a.surfaces {
+			if c > topCnt || (c == topCnt && s < topSurf) {
+				topSurf = s
+				topCnt = c
+			}
+		}
+		a.summary.TopSurface = topSurf
+		out = append(out, a.summary)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Confirmed != out[j].Confirmed {
+			return out[i].Confirmed > out[j].Confirmed
+		}
+		if out[i].Likely != out[j].Likely {
+			return out[i].Likely > out[j].Likely
+		}
+		if out[i].Total != out[j].Total {
+			return out[i].Total > out[j].Total
+		}
+		return out[i].Organization < out[j].Organization
+	})
+	return out
+}
+
+// ComputeBlastRadius groups findings that share an identical redacted secret fingerprint
+// across >= 2 distinct job templates, organizations, or surfaces.
+func ComputeBlastRadius(findings []Finding) []SecretCluster {
+	type acc struct {
+		cluster SecretCluster
+		orgs    map[string]struct{}
+		jts     map[string]struct{}
+		surfs   map[string]struct{}
+	}
+	byFP := make(map[string]*acc)
+	for _, f := range findings {
+		fps := f.Fingerprints
+		if len(fps) == 0 && f.Fingerprint != "" {
+			fps = []string{f.Fingerprint}
+		}
+		for _, fp := range fps {
+			if fp == "" {
+				continue
+			}
+			a, ok := byFP[fp]
+			if !ok {
+				a = &acc{
+					cluster: SecretCluster{
+						Fingerprint:  fp,
+						Severity:     f.Severity,
+						RuleID:       f.RuleID,
+						SecretLength: f.SecretLength,
+						Entropy:      f.Entropy,
+					},
+					orgs:  make(map[string]struct{}),
+					jts:   make(map[string]struct{}),
+					surfs: make(map[string]struct{}),
+				}
+				byFP[fp] = a
+			}
+			if SeverityRank(f.Severity) > SeverityRank(a.cluster.Severity) {
+				a.cluster.Severity = f.Severity
+				a.cluster.RuleID = f.RuleID
+			}
+			if f.SecretLength > a.cluster.SecretLength {
+				a.cluster.SecretLength = f.SecretLength
+			}
+			if f.Entropy > a.cluster.Entropy {
+				a.cluster.Entropy = f.Entropy
+			}
+			if f.Organization != "" {
+				a.orgs[f.Organization] = struct{}{}
+			}
+			if f.JobTemplate != "" {
+				a.jts[f.JobTemplate] = struct{}{}
+			}
+			if f.Surface != "" {
+				a.surfs[f.Surface] = struct{}{}
+			}
+			a.cluster.FindingCount++
+			occ := f.Occurrences
+			if occ <= 0 {
+				occ = 1
+			}
+			a.cluster.TotalOccurrences += occ
+		}
+	}
+
+	var out []SecretCluster
+	for _, a := range byFP {
+		if len(a.orgs) < 2 && len(a.jts) < 2 && len(a.surfs) < 2 {
+			continue
+		}
+		a.cluster.Organizations = sortedSet(a.orgs)
+		a.cluster.JobTemplates = sortedSet(a.jts)
+		a.cluster.Surfaces = sortedSet(a.surfs)
+		out = append(out, a.cluster)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		ri, rj := SeverityRank(out[i].Severity), SeverityRank(out[j].Severity)
+		if ri != rj {
+			return ri > rj
+		}
+		if len(out[i].Organizations) != len(out[j].Organizations) {
+			return len(out[i].Organizations) > len(out[j].Organizations)
+		}
+		if out[i].TotalOccurrences != out[j].TotalOccurrences {
+			return out[i].TotalOccurrences > out[j].TotalOccurrences
+		}
+		return out[i].Fingerprint < out[j].Fingerprint
+	})
+	return out
+}
+
+func sortedSet(m map[string]struct{}) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// Aggregator deduplicates findings by task-level DedupKey and coalesces
+// overlapping runtime rules that hit the exact same location and secret field.
 type Aggregator struct {
 	byKey map[string]*Finding
 	order []string
@@ -156,75 +403,253 @@ func (a *Aggregator) Add(f Finding, jobID int, timestamp string) {
 	if f.DedupKey == "" {
 		f.ComputeDedupKey()
 	}
+	occ := f.Occurrences
+	if occ <= 0 {
+		occ = 1
+	}
 	if existing, ok := a.byKey[f.DedupKey]; ok {
-		existing.Occurrences++
-		if SeverityRank(f.Severity) > SeverityRank(existing.Severity) {
-			existing.Severity = f.Severity
-		}
-		if timestamp != "" {
-			if existing.FirstSeen == "" || timestamp < existing.FirstSeen {
-				existing.FirstSeen = timestamp
-			}
-			if existing.LastSeen == "" || timestamp > existing.LastSeen {
-				existing.LastSeen = timestamp
-			}
-		}
-		if jobID > 0 && !slices.Contains(existing.SampleJobIDs, jobID) && len(existing.SampleJobIDs) < 5 {
-			existing.SampleJobIDs = append(existing.SampleJobIDs, jobID)
-		}
-		if f.Fingerprint != "" && !slices.Contains(existing.Fingerprints, f.Fingerprint) && len(existing.Fingerprints) < 20 {
-			existing.Fingerprints = append(existing.Fingerprints, f.Fingerprint)
-		}
+		existing.Occurrences += occ
+		mergeFindingMeta(existing, f, jobID, timestamp)
 		return
 	}
 
 	cp := f
-	cp.Occurrences = 1
-	cp.FirstSeen = timestamp
-	cp.LastSeen = timestamp
-	if jobID > 0 {
-		cp.SampleJobIDs = []int{jobID}
+	cp.Occurrences = occ
+	if cp.FirstSeen == "" {
+		cp.FirstSeen = timestamp
 	}
-	if f.Fingerprint != "" {
-		cp.Fingerprints = []string{f.Fingerprint}
+	if cp.LastSeen == "" {
+		cp.LastSeen = timestamp
+	}
+	if jobID > 0 && !slices.Contains(cp.SampleJobIDs, jobID) {
+		cp.SampleJobIDs = append(cp.SampleJobIDs, jobID)
+	}
+	if f.Fingerprint != "" && !slices.Contains(cp.Fingerprints, f.Fingerprint) {
+		cp.Fingerprints = append(cp.Fingerprints, f.Fingerprint)
 	}
 	a.byKey[cp.DedupKey] = &cp
 	a.order = append(a.order, cp.DedupKey)
 }
 
+func mergeFindingMeta(dst *Finding, src Finding, jobID int, timestamp string) {
+	if SeverityRank(src.Severity) > SeverityRank(dst.Severity) {
+		dst.Severity = src.Severity
+	}
+	if dst.SourceURL == "" && src.SourceURL != "" {
+		dst.SourceURL = src.SourceURL
+	}
+	for _, r := range src.RelatedRules {
+		if r != dst.RuleID && !slices.Contains(dst.RelatedRules, r) {
+			dst.RelatedRules = append(dst.RelatedRules, r)
+		}
+	}
+	if src.FirstSeen != "" && (dst.FirstSeen == "" || src.FirstSeen < dst.FirstSeen) {
+		dst.FirstSeen = src.FirstSeen
+	}
+	if src.LastSeen != "" && (dst.LastSeen == "" || src.LastSeen > dst.LastSeen) {
+		dst.LastSeen = src.LastSeen
+	}
+	if timestamp != "" {
+		if dst.FirstSeen == "" || timestamp < dst.FirstSeen {
+			dst.FirstSeen = timestamp
+		}
+		if dst.LastSeen == "" || timestamp > dst.LastSeen {
+			dst.LastSeen = timestamp
+		}
+	}
+	if jobID > 0 && !slices.Contains(dst.SampleJobIDs, jobID) && len(dst.SampleJobIDs) < 5 {
+		dst.SampleJobIDs = append(dst.SampleJobIDs, jobID)
+	}
+	for _, jid := range src.SampleJobIDs {
+		if jid > 0 && !slices.Contains(dst.SampleJobIDs, jid) && len(dst.SampleJobIDs) < 5 {
+			dst.SampleJobIDs = append(dst.SampleJobIDs, jid)
+		}
+	}
+	if src.Fingerprint != "" && !slices.Contains(dst.Fingerprints, src.Fingerprint) && len(dst.Fingerprints) < 20 {
+		dst.Fingerprints = append(dst.Fingerprints, src.Fingerprint)
+	}
+	for _, fp := range src.Fingerprints {
+		if fp != "" && !slices.Contains(dst.Fingerprints, fp) && len(dst.Fingerprints) < 20 {
+			dst.Fingerprints = append(dst.Fingerprints, fp)
+		}
+	}
+}
+
 func (a *Aggregator) RawCount() int { return a.raw }
 
+// Findings returns deduplicated findings sorted by severity and occurrence count,
+// coalescing overlapping runtime secret rules on the same location/field.
 func (a *Aggregator) Findings() []Finding {
-	out := make([]Finding, 0, len(a.order))
+	rawList := make([]Finding, 0, len(a.order))
 	for _, k := range a.order {
-		out = append(out, *a.byKey[k])
+		rawList = append(rawList, *a.byKey[k])
 	}
-	sort.Slice(out, func(i, j int) bool {
-		ri, rj := SeverityRank(out[i].Severity), SeverityRank(out[j].Severity)
+
+	// Coalesce overlapping runtime secret rules hitting the exact same location+field
+	// (e.g. gitlab-pat + gitlab-pat-routable-versioned on res.invocation.module_args.repo).
+	// Static playbook hygiene rules stay distinct because multiple static issues can apply to one task.
+	byLoc := make(map[string]int)
+	coalesced := make([]Finding, 0, len(rawList))
+	for _, f := range rawList {
+		if f.Surface == "playbook.static" || f.Surface == "job_template.config" || f.Surface == "survey_spec" || f.Surface == "workflow_survey_spec" {
+			coalesced = append(coalesced, f)
+			continue
+		}
+		lk := f.locationKey()
+		idx, exists := byLoc[lk]
+		if !exists {
+			byLoc[lk] = len(coalesced)
+			coalesced = append(coalesced, f)
+			continue
+		}
+		cur := &coalesced[idx]
+		if preferRule(f, *cur) {
+			oldRule := cur.RuleID
+			cur.RuleID = f.RuleID
+			cur.Description = f.Description
+			cur.Severity = f.Severity
+			cur.Confidence = f.Confidence
+			cur.RedactedMatch = f.RedactedMatch
+			cur.SecretLength = f.SecretLength
+			cur.Entropy = f.Entropy
+			cur.DedupKey = f.DedupKey
+			if oldRule != cur.RuleID && !slices.Contains(cur.RelatedRules, oldRule) {
+				cur.RelatedRules = append(cur.RelatedRules, oldRule)
+			}
+		} else if f.RuleID != cur.RuleID && !slices.Contains(cur.RelatedRules, f.RuleID) {
+			cur.RelatedRules = append(cur.RelatedRules, f.RuleID)
+		}
+		if f.Occurrences > cur.Occurrences {
+			cur.Occurrences = f.Occurrences
+		}
+		mergeFindingMeta(cur, f, 0, "")
+	}
+
+	for i := range coalesced {
+		sort.Strings(coalesced[i].RelatedRules)
+	}
+
+	sort.Slice(coalesced, func(i, j int) bool {
+		ri, rj := SeverityRank(coalesced[i].Severity), SeverityRank(coalesced[j].Severity)
 		if ri != rj {
 			return ri > rj
 		}
-		if out[i].Occurrences != out[j].Occurrences {
-			return out[i].Occurrences > out[j].Occurrences
+		if coalesced[i].Occurrences != coalesced[j].Occurrences {
+			return coalesced[i].Occurrences > coalesced[j].Occurrences
 		}
-		return out[i].DedupKey < out[j].DedupKey
+		return coalesced[i].DedupKey < coalesced[j].DedupKey
 	})
-	return out
+	return coalesced
 }
 
-// Baseline loads dedup keys (and optionally secret fingerprints) from a prior JSON report.
-type Baseline struct {
-	keys map[string]struct{}
+func preferRule(candidate, existing Finding) bool {
+	if SeverityRank(candidate.Severity) != SeverityRank(existing.Severity) {
+		return SeverityRank(candidate.Severity) > SeverityRank(existing.Severity)
+	}
+	if candidate.SecretLength != existing.SecretLength {
+		return candidate.SecretLength > existing.SecretLength
+	}
+	return len(candidate.RuleID) > len(existing.RuleID)
 }
 
-func LoadBaseline(path string) (*Baseline, error) {
+// LoadReport reads a serialized JSON Report from disk.
+func LoadReport(path string) (*Report, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
 	var rep Report
 	if err := json.Unmarshal(data, &rep); err != nil {
-		return nil, fmt.Errorf("parse baseline %q: %w", path, err)
+		return nil, fmt.Errorf("parse report %q: %w", path, err)
+	}
+	return &rep, nil
+}
+
+// MergeReports combines multiple JSON reports (e.g. templates + jobs + es + playbooks)
+// into one unified, deduplicated, enriched Report.
+func MergeReports(version string, inputs ...Report) Report {
+	agg := NewAggregator()
+	var stats Stats
+	var uiURL string
+	for _, rep := range inputs {
+		if uiURL == "" && rep.AAPUIURL != "" {
+			uiURL = rep.AAPUIURL
+		}
+		stats.ScannedEvents += rep.Stats.ScannedEvents
+		stats.CensoredEvents += rep.Stats.CensoredEvents
+		stats.ScannedJobs += rep.Stats.ScannedJobs
+		stats.ScannedTemplates += rep.Stats.ScannedTemplates
+		stats.ScannedFiles += rep.Stats.ScannedFiles
+		stats.ScannedTasks += rep.Stats.ScannedTasks
+		stats.NoLogTasks += rep.Stats.NoLogTasks
+		stats.RawFindings += rep.Stats.RawFindings
+		for _, f := range rep.Findings {
+			agg.Add(f, 0, "")
+		}
+	}
+	findings := agg.Findings()
+	stats.DedupedFindings = len(findings)
+	if stats.RawFindings < agg.RawCount() {
+		stats.RawFindings = agg.RawCount()
+	}
+	merged := Report{
+		Tool:        "aap-leaks",
+		Version:     version,
+		GeneratedAt: time.Now().UTC(),
+		AAPUIURL:    uiURL,
+		Stats:       stats,
+		Findings:    findings,
+	}
+	merged.Enrich()
+	return merged
+}
+
+// SplitByOrg partitions a report into one scoped Report per organization.
+func SplitByOrg(rep Report) map[string]Report {
+	byOrg := make(map[string][]Finding)
+	for _, f := range rep.Findings {
+		org := f.Organization
+		if org == "" {
+			if f.File != "" {
+				org = strings.Split(filepath.ToSlash(f.File), "/")[0]
+			} else {
+				org = "unassigned"
+			}
+		}
+		byOrg[org] = append(byOrg[org], f)
+	}
+	out := make(map[string]Report, len(byOrg))
+	for org, items := range byOrg {
+		raw := 0
+		for _, f := range items {
+			raw += max(1, f.Occurrences)
+		}
+		sub := Report{
+			Tool:        rep.Tool,
+			Version:     rep.Version,
+			GeneratedAt: rep.GeneratedAt,
+			AAPUIURL:    rep.AAPUIURL,
+			Stats: Stats{
+				RawFindings:     raw,
+				DedupedFindings: len(items),
+			},
+			Findings: items,
+		}
+		sub.Enrich()
+		out[org] = sub
+	}
+	return out
+}
+
+// Baseline loads dedup keys from a prior JSON report.
+type Baseline struct {
+	keys map[string]struct{}
+}
+
+func LoadBaseline(path string) (*Baseline, error) {
+	rep, err := LoadReport(path)
+	if err != nil {
+		return nil, err
 	}
 	keys := make(map[string]struct{}, len(rep.Findings))
 	for _, f := range rep.Findings {
@@ -235,25 +660,50 @@ func LoadBaseline(path string) (*Baseline, error) {
 	return &Baseline{keys: keys}, nil
 }
 
-// Filter returns findings not present in the baseline and the suppressed count.
-func (b *Baseline) Filter(findings []Finding) ([]Finding, int) {
-	if b == nil || len(b.keys) == 0 {
-		return findings, 0
+// Filter suppresses findings present in the baseline (default mode) and computes a BaselineDiff.
+func (b *Baseline) Filter(findings []Finding, annotateOnly bool) ([]Finding, int, *BaselineDiff) {
+	if b == nil {
+		return findings, 0, nil
 	}
-	var kept []Finding
+	seenCurrent := make(map[string]struct{}, len(findings))
+	var out []Finding
 	suppressed := 0
+	newCount := 0
+	openCount := 0
 	for _, f := range findings {
-		if _, ok := b.keys[f.DedupKey]; ok {
-			suppressed++
+		seenCurrent[f.DedupKey] = struct{}{}
+		if _, existed := b.keys[f.DedupKey]; existed {
+			openCount++
+			if annotateOnly {
+				f.BaselineStatus = "open"
+				out = append(out, f)
+			} else {
+				suppressed++
+			}
 			continue
 		}
-		kept = append(kept, f)
+		newCount++
+		f.BaselineStatus = "new"
+		out = append(out, f)
 	}
-	return kept, suppressed
+	resolved := 0
+	for k := range b.keys {
+		if _, stillPresent := seenCurrent[k]; !stillPresent {
+			resolved++
+		}
+	}
+	return out, suppressed, &BaselineDiff{
+		NewCount:      newCount,
+		OpenCount:     openCount,
+		ResolvedCount: resolved,
+	}
 }
 
-// Write renders a Report in table, json, jsonl, sarif, or prometheus format.
+// Write renders a Report in table, json, jsonl, sarif, prometheus, html, markdown, or gitlab-codequality format.
 func Write(w io.Writer, format string, rep Report) error {
+	if len(rep.OrgScorecard) == 0 && len(rep.Findings) > 0 {
+		rep.Enrich()
+	}
 	switch strings.ToLower(strings.TrimSpace(format)) {
 	case "", "table":
 		return writeTable(w, rep)
@@ -273,8 +723,34 @@ func Write(w io.Writer, format string, rep Report) error {
 		return writeSARIF(w, rep)
 	case "prometheus", "prom":
 		return writePrometheus(w, rep)
+	case "html":
+		return writeHTML(w, rep)
+	case "markdown", "md":
+		return writeMarkdown(w, rep)
+	case "gitlab-codequality", "codequality", "gitlab":
+		return writeGitLabCodeQuality(w, rep)
 	default:
-		return fmt.Errorf("unsupported output format %q (want table, json, jsonl, sarif, prometheus)", format)
+		return fmt.Errorf("unsupported output format %q (want table, json, jsonl, sarif, prometheus, html, markdown, gitlab-codequality)", format)
+	}
+}
+
+// FormatExtension returns the canonical file extension for a report format.
+func FormatExtension(format string) string {
+	switch strings.ToLower(strings.TrimSpace(format)) {
+	case "html":
+		return ".html"
+	case "markdown", "md":
+		return ".md"
+	case "sarif":
+		return ".sarif"
+	case "jsonl":
+		return ".jsonl"
+	case "prometheus", "prom":
+		return ".prom"
+	case "table", "":
+		return ".txt"
+	default:
+		return ".json"
 	}
 }
 
@@ -381,13 +857,14 @@ func writeSARIF(w io.Writer, rep Report) error {
 				},
 			},
 			"properties": map[string]any{
-				"severity":     f.Severity,
-				"surface":      f.Surface,
-				"organization": f.Organization,
-				"job_template": f.JobTemplate,
-				"task_action":  f.TaskAction,
-				"json_path":    f.JSONPath,
-				"occurrences":  f.Occurrences,
+				"severity":      f.Severity,
+				"surface":       f.Surface,
+				"organization":  f.Organization,
+				"job_template":  f.JobTemplate,
+				"task_action":   f.TaskAction,
+				"json_path":     f.JSONPath,
+				"occurrences":   f.Occurrences,
+				"related_rules": f.RelatedRules,
 			},
 		})
 	}

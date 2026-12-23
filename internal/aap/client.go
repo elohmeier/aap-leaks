@@ -193,6 +193,80 @@ type Project struct {
 	Organization int    `json:"organization"`
 }
 
+// BuildSourceURL turns a project SCM URL, revision/branch, and Ansible task_path
+// (e.g. "/runner/project/roles/app/tasks/main.yml:13") into a clickable browse URL.
+// Returns "" for collection paths or unsupported/empty SCM URLs.
+func BuildSourceURL(scmURL, revision, taskPath string) string {
+	if strings.TrimSpace(scmURL) == "" || strings.TrimSpace(taskPath) == "" {
+		return ""
+	}
+	// Only project-local files can be linked reliably to the project repository.
+	if strings.Contains(taskPath, "/requirements_collections/") || strings.Contains(taskPath, "/ansible_collections/") {
+		return ""
+	}
+	rel := taskPath
+	for _, prefix := range []string{"/runner/project/", "/var/lib/awx/projects/"} {
+		if idx := strings.Index(rel, prefix); idx >= 0 {
+			rel = rel[idx+len(prefix):]
+			break
+		}
+	}
+	rel = strings.TrimLeft(rel, "/")
+	if rel == "" {
+		return ""
+	}
+	line := ""
+	if colon := strings.LastIndex(rel, ":"); colon > 0 && colon < len(rel)-1 {
+		if _, err := strconv.Atoi(rel[colon+1:]); err == nil {
+			line = rel[colon+1:]
+			rel = rel[:colon]
+		}
+	}
+
+	base := normalizeSCMURL(scmURL)
+	if base == "" {
+		return ""
+	}
+	ref := strings.TrimSpace(revision)
+	if ref == "" {
+		ref = "main"
+	}
+
+	// GitHub uses /blob/<ref>/<path>#L<line>; GitLab (default for self-hosted) uses /-/blob/<ref>/<path>#L<line>.
+	var out string
+	if strings.Contains(strings.ToLower(base), "github.com") {
+		out = fmt.Sprintf("%s/blob/%s/%s", base, url.PathEscape(ref), rel)
+	} else {
+		out = fmt.Sprintf("%s/-/blob/%s/%s", base, url.PathEscape(ref), rel)
+	}
+	if line != "" {
+		out += "#L" + line
+	}
+	return out
+}
+
+func normalizeSCMURL(raw string) string {
+	s := strings.TrimSpace(raw)
+	s = strings.TrimSuffix(s, ".git")
+	// Convert SCP-style git@host:group/repo to https://host/group/repo.
+	if strings.HasPrefix(s, "git@") {
+		rest := strings.TrimPrefix(s, "git@")
+		if colon := strings.Index(rest, ":"); colon > 0 {
+			s = "https://" + rest[:colon] + "/" + strings.TrimLeft(rest[colon+1:], "/")
+		}
+	}
+	u, err := url.Parse(s)
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	// Never leak credentials embedded in an SCM URL into generated links.
+	u.User = nil
+	if u.Scheme == "ssh" || u.Scheme == "" {
+		u.Scheme = "https"
+	}
+	return strings.TrimRight(u.String(), "/")
+}
+
 func (c *Client) ListProjects(ctx context.Context) ([]Project, error) {
 	var all []Project
 	path := "/projects/?page_size=200"
