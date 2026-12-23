@@ -17,12 +17,11 @@ body {
   font: 12.5px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }
 .page {
-  max-width: 880px;
-  margin: 0 auto;
-  padding: 28px 32px 48px;
+  width: 100%;
+  padding: 20px 24px 40px;
 }
 @media print {
-  .page { max-width: none; padding: 0; }
+  .page { padding: 0; }
 }
 a { color: #1d4ed8; text-decoration: none; }
 a:hover { text-decoration: underline; }
@@ -119,6 +118,10 @@ th {
   border-bottom: 1.5px solid #a1a1aa;
   font-weight: 600;
   color: #333;
+}
+.nowrap {
+  white-space: nowrap;
+  word-break: normal;
 }
 .num {
   text-align: right;
@@ -248,8 +251,8 @@ th {
       {{range .RuleSummary}}
       <tr>
         <td class="{{if eq .Severity "CONFIRMED_SECRET"}}sev-confirmed{{else if eq .Severity "LIKELY_SECRET"}}sev-likely{{else}}sev-hygiene{{end}}">{{sevLabel .Severity}}</td>
-        <td class="mono">{{.RuleID}}</td>
-        <td class="mono">{{.Surface}}</td>
+        <td class="mono nowrap">{{.RuleID}}</td>
+        <td class="mono nowrap">{{.Surface}}</td>
         <td class="num"><strong>{{.Findings}}</strong></td>
         <td class="num">{{.Organizations}}</td>
         <td class="num">{{.Occurrences}}</td>
@@ -307,7 +310,7 @@ th {
       {{range .BlastRadius}}
       <tr>
         <td class="{{if eq .Severity "CONFIRMED_SECRET"}}sev-confirmed{{else if eq .Severity "LIKELY_SECRET"}}sev-likely{{else}}sev-hygiene{{end}}">{{sevLabel .Severity}}</td>
-        <td class="mono">{{.RuleID}}</td>
+        <td class="mono nowrap">{{.RuleID}}</td>
         <td class="num"><strong>{{.DistinctSecrets}}</strong></td>
         <td class="mono">{{join .Organizations ", "}}</td>
         <td class="mono">{{join .JobTemplates ", "}}</td>
@@ -399,7 +402,7 @@ th {
     <tbody>
       {{range .PostureHygiene}}
       <tr>
-        <td class="mono">{{.RuleID}}</td>
+        <td class="mono nowrap">{{.RuleID}}</td>
         <td class="mono">{{findingOrg .}}{{if .JobTemplate}}<br>{{.JobTemplate}}{{end}}</td>
         <td class="mono">{{if .SourceURL}}<a href="{{.SourceURL}}">{{findingLoc .}}</a>{{else}}{{findingLoc .}}{{end}}</td>
         <td>{{if .Task}}<strong>{{.Task}}</strong><br>{{end}}{{.Description}}</td>
@@ -422,7 +425,7 @@ th {
     <tbody>
       {{range .StaticHygiene}}
       <tr>
-        <td class="mono">{{.RuleID}}{{if .ObservedAtRuntime}}<br><span class="sev-confirmed">Runtime leak</span>{{end}}</td>
+        <td class="mono nowrap">{{.RuleID}}{{if .ObservedAtRuntime}}<br><span class="sev-confirmed">Runtime leak</span>{{end}}</td>
         <td class="mono">{{findingLoc .}}</td>
         <td>{{if .Task}}<strong>{{.Task}}</strong><br>{{end}}{{.Description}}</td>
         <td class="num">{{.Occurrences}}</td>
@@ -447,7 +450,7 @@ th {
       {{range .StaticGrouped}}
       <tr>
         <td class="mono">{{.Repo}}</td>
-        <td class="mono">{{.RuleID}}</td>
+        <td class="mono nowrap">{{.RuleID}}</td>
         <td class="mono">{{.SampleLocation}}</td>
         <td class="num{{if .ObservedAtRuntime}} sev-confirmed{{end}}">{{.ObservedAtRuntime}}</td>
         <td class="num"><strong>{{.Count}}</strong></td>
