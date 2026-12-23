@@ -1,4 +1,5 @@
 FROM gcr.io/distroless/static-debian12:nonroot
-COPY aap-leaks /usr/local/bin/aap-leaks
+ARG TARGETARCH
+COPY linux/${TARGETARCH}/aap-leaks /usr/local/bin/aap-leaks
 USER nonroot:nonroot
 ENTRYPOINT ["/usr/local/bin/aap-leaks"]
